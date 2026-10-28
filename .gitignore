@@ -1,0 +1,19 @@
+# Heavy binary assets are referenced by the game but not tracked for review diffs
+node_modules/
+models/
+sounds/
+original_maps_backup/
+draco/
+Fix ADS Tuning Controls_files/
+*.glb
+*.gltf
+*.bin
+*.png
+!docs/**/*.png
+
+# Tooling output / caches
+_tools/shots/
+_tools/chrome-profile-*/
+_tools/chrome-test/
+_tools/*.log
+_tools/backup_baseline/
