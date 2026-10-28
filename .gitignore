@@ -1,6 +1,9 @@
-# Heavy binary assets are referenced by the game but not tracked for review diffs
+﻿# Heavy binary assets are referenced by the game but not tracked for review diffs
 node_modules/
-models/
+models/*
+!models/utilities/
+models/utilities/*
+!models/utilities/manifest.json
 sounds/
 original_maps_backup/
 draco/
@@ -17,3 +20,4 @@ _tools/chrome-profile-*/
 _tools/chrome-test/
 _tools/*.log
 _tools/backup_baseline/
+

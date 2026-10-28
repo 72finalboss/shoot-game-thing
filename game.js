@@ -187,6 +187,8 @@ const controls = {
 function onPointerLockChange() {
     const el = document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement;
     controls.isLocked = !!el;
+    // User gesture: (re)init the utilities FX layer once the player actually deploys.
+    if (controls.isLocked && typeof initUtilitiesFX === 'function') initUtilitiesFX();
     const hud = document.getElementById('hud');
     const mainMenu = document.getElementById('main-menu');
     if (controls.isLocked) {
@@ -584,7 +586,12 @@ let prevBreathOffsetX = 0;
 let prevBreathOffsetY = 0;
 const MAX_BREATH_DURATION = 4.0;
 
-/* --- Tactical Utilities & Killstreak State --- */
+/* --- Tactical Utilities & Killstreak State ---
+   Balance is data-driven: every gameplay number for the 9 tactical utilities is
+   declared once in this table (frozen contract _tools/UTILITY_CONTRACT.md §4).
+   The gameplay system reads UTILITIES[id]; do not hard-code these values
+   elsewhere. Fields are a superset of the legacy shape so tooling keeps working:
+   `damage`, `radius`, `duration`, `dps`, `healAmount`, `cooldown` (ms) etc. */
 const UTILITIES = {
     grenade: {
         id: 'grenade',
@@ -592,14 +599,20 @@ const UTILITIES = {
         shortName: 'FRAG',
         keyLabel: '4',
         directCode: 'Digit4',
-        maxCount: 3,
         type: 'EXPLOSIVE',
+        maxCount: 3,
         cooldown: 900,
-        fuse: 2.5,
-        radius: 14.0,
-        damage: 145,
-        desc: 'High-explosive fragmentation grenade. Bounces off surfaces and detonates after a 2.5s timed fuse.',
-        icon: '💣'
+        fuse: 2.6,
+        radius: 12.5,
+        damage: 125,
+        selfScale: 0.55,
+        gravity: 18.5,
+        restitution: 0.42,
+        throwSpeed: 22,
+        throwUp: 5.2,
+        killLabel: 'FRAG',
+        desc: 'High-explosive fragmentation grenade. Real bounce physics, 2.6s accelerating fuse, 12.5m lethal blast with line-of-sight falloff.',
+        icon: ''
     },
     smoke: {
         id: 'smoke',
@@ -607,14 +620,20 @@ const UTILITIES = {
         shortName: 'SMOKE',
         keyLabel: '5',
         directCode: 'Digit5',
-        maxCount: 2,
         type: 'TACTICAL',
-        cooldown: 800,
-        fuse: 1.5,
-        radius: 8.0,
-        duration: 18.0,
-        desc: 'Deploys an impenetrable volumetric smoke screen for 18s, blinding bot targeting and blocking line of sight.',
-        icon: '💨'
+        maxCount: 2,
+        cooldown: 1200,
+        fuse: 1.6,
+        radius: 6.5,
+        duration: 16.0,
+        growTime: 1.2,
+        deployDelay: 0.35,
+        gravity: 18.5,
+        restitution: 0.42,
+        throwSpeed: 22,
+        throwUp: 5.2,
+        desc: 'Deploys a volumetric smoke screen (6.5m) for 16s. Blocks bot line of sight once it billows out.',
+        icon: ''
     },
     molotov: {
         id: 'molotov',
@@ -622,14 +641,23 @@ const UTILITIES = {
         shortName: 'MOLOTOV',
         keyLabel: '6',
         directCode: 'Digit6',
-        maxCount: 2,
         type: 'INCENDIARY',
-        cooldown: 800,
-        radius: 5.5,
-        duration: 10.0,
-        dps: 28,
-        desc: 'Shatters on impact, spreading a pool of raging fire for 10s that continuously burns all enemies inside.',
-        icon: '🔥'
+        maxCount: 2,
+        cooldown: 1200,
+        fuse: 3.0,
+        radius: 5.0,
+        duration: 9.0,
+        dps: 26,
+        tickInterval: 0.25,
+        scorchDuration: 20.0,
+        contact: true,
+        gravity: 18.5,
+        restitution: 0.42,
+        throwSpeed: 20,
+        throwUp: 4.6,
+        killLabel: 'MOLOTOV',
+        desc: 'Shatters on first surface contact, spreading a 5m fire pool for 9s (26 dps). Scorch lingers 20s.',
+        icon: ''
     },
     flashbang: {
         id: 'flashbang',
@@ -637,14 +665,18 @@ const UTILITIES = {
         shortName: 'FLASH',
         keyLabel: '7',
         directCode: 'Digit7',
-        maxCount: 2,
         type: 'CONCUSSION',
-        cooldown: 800,
-        fuse: 1.8,
+        maxCount: 2,
+        cooldown: 1500,
+        fuse: 1.7,
         radius: 25.0,
-        blindDuration: 4.2,
-        desc: 'Blinds enemies with a high-intensity magnesium flash and deafening blast wave, stopping bot return fire.',
-        icon: '⚡'
+        maxBlind: 4.0,
+        gravity: 18.5,
+        restitution: 0.42,
+        throwSpeed: 22,
+        throwUp: 5.0,
+        desc: 'Magnesium flash blinded by distance, view angle and line of sight. Stops bot return fire for up to 4s.',
+        icon: ''
     },
     medkit: {
         id: 'medkit',
@@ -652,12 +684,13 @@ const UTILITIES = {
         shortName: 'MEDKIT',
         keyLabel: '8',
         directCode: 'Digit8',
-        maxCount: 2,
         type: 'MEDICAL',
-        cooldown: 1200,
+        maxCount: 2,
+        cooldown: 1000,
         healAmount: 50,
-        desc: 'Field trauma kit. Restores +50 HP immediately up to maximum health capacity.',
-        icon: '🩹'
+        useTime: 0.8,
+        desc: 'Field trauma kit. 0.8s application restores +50 HP, clamped to the current health cap.',
+        icon: ''
     },
     syringe: {
         id: 'syringe',
@@ -665,15 +698,17 @@ const UTILITIES = {
         shortName: 'STIM',
         keyLabel: '9',
         directCode: 'Digit9',
-        maxCount: 2,
         type: 'STIMULANT',
+        maxCount: 2,
         cooldown: 1500,
         duration: 12.0,
-        speedBoost: 1.35,
-        reloadBoost: 0.55,
-        recoilReduction: 0.50,
-        desc: 'Military stim syringe: boosts movement speed by +35%, reload speed by +45%, and reduces recoil by 50% for 12s.',
-        icon: '💉'
+        speedMult: 1.35,
+        reloadMult: 0.55,
+        recoilMult: 0.50,
+        fovKick: 5,
+        useTime: 0.45,
+        desc: 'Adrenaline stim: +35% move speed, -45% reload time, -50% recoil for 12s. Re-use refreshes.',
+        icon: ''
     },
     golden_apple: {
         id: 'golden_apple',
@@ -681,16 +716,18 @@ const UTILITIES = {
         shortName: 'G-APPLE',
         keyLabel: '0',
         directCode: 'Digit0',
-        maxCount: 2,
         type: 'ENCHANTED BUFF',
-        cooldown: 1500,
+        maxCount: 2,
+        cooldown: 2000,
+        duration: 35.0,
         maxHpCap: 135,
         overhealAmount: 35,
         regenThreshold: 80,
-        regenRate: 5.0,
-        duration: 35.0,
-        desc: 'Slowly regenerates health up to 80% and temporarily grants +35 overheal absorption, raising max HP cap to 135.',
-        icon: '🍏'
+        regenRate: 6.0,
+        decayRate: 6.0,
+        useTime: 0.45,
+        desc: 'Raises max HP to 135, +35 overheal, regenerates to 80 HP at 6/s. Expiry decays overheal back to 100.',
+        icon: ''
     },
     ammobox: {
         id: 'ammobox',
@@ -699,11 +736,14 @@ const UTILITIES = {
         keyLabel: '-',
         directCode: 'Minus',
         altCode: 'KeyX',
-        maxCount: 2,
         type: 'SUPPLY',
-        cooldown: 1200,
-        desc: 'Tactical ordnance crate. Instantly replenishes primary & secondary reserve ammunition and active magazines.',
-        icon: '📦'
+        maxCount: 2,
+        cooldown: 1500,
+        stagger: 0.5,
+        propDuration: 25.0,
+        useTime: 0.45,
+        desc: 'Ordnance crate. Refills primary and secondary clip + reserve to weapon maximum, staggered with HUD feedback.',
+        icon: ''
     },
     rpg: {
         id: 'rpg',
@@ -712,14 +752,19 @@ const UTILITIES = {
         keyLabel: '=',
         directCode: 'Equal',
         altCode: 'KeyH',
-        maxCount: 2,
         type: 'HEAVY ORDNANCE',
-        cooldown: 1400,
-        velocity: 48.0,
-        radius: 18.0,
-        damage: 220,
-        desc: 'High-velocity shoulder-fired rocket propelled grenade. Explodes on impact with a massive 18m destructive blast.',
-        icon: '🚀'
+        maxCount: 2,
+        cooldown: 2000,
+        equipTime: 0.55,
+        velocity: 42.0,
+        gravity: 2.5,
+        radius: 16.0,
+        damage: 200,
+        selfScale: 0.5,
+        armDistance: 3.0,
+        killLabel: 'RPG',
+        desc: 'Shoulder-fired rocket. 0.55s equip, backblast, smoke trail, 16m blast (200 dmg) on impact.',
+        icon: ''
     }
 };
 
@@ -739,9 +784,9 @@ let activeUtilityId = 'grenade';
 const MAX_GRENADES = UTILITIES.grenade.maxCount;
 let grenadeCount = utilityCounts.grenade;
 let lastGrenadeTime = 0;
-const GRENADE_COOLDOWN_MS = 900;
-const GRENADE_FUSE = 2.5;
-const GRENADE_RADIUS = 14.0;
+const GRENADE_COOLDOWN_MS = UTILITIES.grenade.cooldown;
+const GRENADE_FUSE = UTILITIES.grenade.fuse;
+const GRENADE_RADIUS = UTILITIES.grenade.radius;
 
 let playerKillStreak = 0;
 let utilityRegenTimes = 0; // 0: no regen yet, 1: at 5 kills, 2: at 10 kills. Max 2 regens!
@@ -751,12 +796,21 @@ let goldenAppleTimer = 0;
 let goldenAppleRegenActive = false;
 let lastUtilityActionTime = 0;
 
+/* Per-slot runtime cooldown state in ms (pauses with the game). */
+const utilityCooldownRemaining = {};
+const utilityCooldownTotal = {};
+for (const _utilId in UTILITIES) {
+    utilityCooldownRemaining[_utilId] = 0;
+    utilityCooldownTotal[_utilId] = UTILITIES[_utilId].cooldown || 0;
+}
+
 const activeGrenades = [];
 const activeExplosions = [];
 const activeSmokes = [];
 const activeFires = [];
 const activeRockets = [];
 const activeWorldProps = [];
+
 /* --- Movement / HUD State (restored) --- */
 const moveState = { forward: false, backward: false, left: false, right: false };
 const velocity = new THREE.Vector3();
@@ -2261,22 +2315,31 @@ _botLosRay.firstHitOnly = true;
 const _botEyePos = new THREE.Vector3();
 const _botTargetPos = new THREE.Vector3();
 const _botRayDir = new THREE.Vector3();
+const _botFleeDir = new THREE.Vector3();
 
+/* Smoke LOS: uses the volume's grown gameplay radius (0 -> radius over growTime)
+   plus a fade margin in its last second. Allocation-free (called per bot/frame). */
+const _smokeSeg = new THREE.Vector3();
+const _smokeDir = new THREE.Vector3();
+const _smokeClosest = new THREE.Vector3();
 function isLineBlockedBySmoke(p1, p2) {
     if (!activeSmokes || activeSmokes.length === 0) return false;
-    const seg = new THREE.Vector3().subVectors(p2, p1);
-    const segLen = seg.length();
+    _smokeSeg.subVectors(p2, p1);
+    const segLen = _smokeSeg.length();
     if (segLen < 0.001) return false;
-    const segDir = seg.clone().normalize();
-    const v = new THREE.Vector3();
+    _smokeDir.copy(_smokeSeg).divideScalar(segLen);
 
     for (let i = 0; i < activeSmokes.length; i++) {
         const s = activeSmokes[i];
-        if (s.age > s.duration - 1.2) continue; // fading out
-        v.subVectors(s.pos, p1);
-        const proj = THREE.MathUtils.clamp(v.dot(segDir), 0, segLen);
-        const closest = p1.clone().addScaledVector(segDir, proj);
-        if (closest.distanceTo(s.pos) < s.radius * 0.85) {
+        const grow = (s.growTime > 0) ? Math.min(1, s.age / s.growTime) : 1;
+        let grownRadius = s.radius * grow;
+        const fadeStart = (s.duration || 16) - 1.2;
+        if (s.age > fadeStart) grownRadius *= Math.max(0.12, 1 - (s.age - fadeStart) / 1.2);
+        if (grownRadius <= 0.05) continue;
+        _smokeClosest.subVectors(s.pos, p1);
+        const proj = THREE.MathUtils.clamp(_smokeClosest.dot(_smokeDir), 0, segLen);
+        _smokeClosest.copy(p1).addScaledVector(_smokeDir, proj);
+        if (_smokeClosest.distanceTo(s.pos) < grownRadius * 0.9) {
             return true;
         }
     }
@@ -2406,9 +2469,54 @@ class Bot {
         }
         if (this.blindedTimer > 0) {
             this.blindedTimer = Math.max(0, this.blindedTimer - dt);
+            // Flashbang disorientation: stumble, flinch, no aiming or firing.
+            this.flinchTimer = (this.flinchTimer || 0) + dt;
+            this.strafeSwitchTimer -= dt;
+            if (this.strafeSwitchTimer <= 0) {
+                this.strafeDirSign = Math.random() < 0.5 ? -1 : 1;
+                this.strafeSwitchTimer = 0.35 + Math.random() * 0.45;
+            }
+            _botFleeDir.set(Math.sin(this.flinchTimer * 4.3), 0, Math.cos(this.flinchTimer * 3.1));
+            this.mesh.position.addScaledVector(_botFleeDir, 2.2 * dt);
+            _botFleeDir.set(Math.cos(this.mesh.rotation.y), 0, -Math.sin(this.mesh.rotation.y));
+            this.mesh.position.addScaledVector(_botFleeDir, this.strafeDirSign * 1.4 * dt);
+            this.mesh.rotation.y += Math.sin(this.flinchTimer * 9) * dt * 1.8;
+            this.parts.leftArm.rotation.x = Math.sin(this.flinchTimer * 13) * 0.5;
+            this.parts.rightArm.rotation.x = -Math.sin(this.flinchTimer * 11) * 0.45;
+            this.mesh.position.x = THREE.MathUtils.clamp(this.mesh.position.x, MAP_BOUNDS.minX + 1, MAP_BOUNDS.maxX - 1);
+            this.mesh.position.z = THREE.MathUtils.clamp(this.mesh.position.z, MAP_BOUNDS.minZ + 1, MAP_BOUNDS.maxZ - 1);
+            return;
         }
         let moveSpeed = 0; const distToPlayer = this.mesh.position.distanceTo(playerPos);
         const hasLos = (distToPlayer < 45 && !(this.blindedTimer > 0)) ? this.hasLineOfSight(playerPos) : false;
+
+        // Flee state: an explosive threat is burning nearby (grenade fuse / rocket / fire).
+        if (this.state === 'FLEE') {
+            this.threatTimer = (this.threatTimer || 0) - dt;
+            const threat = this._threatPos;
+            let fleeLen = 0;
+            if (threat) {
+                _botFleeDir.set(this.mesh.position.x - threat.x, 0, this.mesh.position.z - threat.z);
+                fleeLen = _botFleeDir.length();
+                if (fleeLen > 0.001) {
+                    _botFleeDir.divideScalar(fleeLen);
+                    this.mesh.position.addScaledVector(_botFleeDir, Math.min(7.0, this.patrolSpeed * 1.45) * dt);
+                    this.mesh.rotation.y = Math.atan2(-_botFleeDir.x, -_botFleeDir.z);
+                    moveSpeed = 6.4;
+                }
+            }
+            this.mesh.position.x = THREE.MathUtils.clamp(this.mesh.position.x, MAP_BOUNDS.minX + 1, MAP_BOUNDS.maxX - 1);
+            this.mesh.position.z = THREE.MathUtils.clamp(this.mesh.position.z, MAP_BOUNDS.minZ + 1, MAP_BOUNDS.maxZ - 1);
+            if (!threat || this.threatTimer <= 0 || fleeLen > 20) this.state = 'PATROL';
+            if (this.state === 'FLEE') {
+                if (moveSpeed > 0.1) {
+                    this.walkCycle += dt * moveSpeed * 2.4; const swing = Math.sin(this.walkCycle) * 0.62;
+                    this.parts.leftLeg.rotation.x = swing; this.parts.rightLeg.rotation.x = -swing;
+                    this.parts.leftArm.rotation.x = -swing * 0.75; this.parts.rightArm.rotation.x = swing * 0.75;
+                }
+                return;
+            }
+        }
 
         if (this.state === 'PATROL') {
             const wp = this.waypoints[this.currentWaypointIndex];
@@ -2480,7 +2588,24 @@ class Bot {
             damagePlayer(10, this);
         }
     }
-    takeDamage(amount, isHeadshot = false, hitPoint = null, struckPartName = 'torso', impactVel = null, isWallbang = false) {
+    onExplosiveThreat(pos) {
+        if (this.state === 'RAGDOLL') return;
+        if (!this._threatPos) this._threatPos = new THREE.Vector3();
+        this._threatPos.copy(pos);
+        this.threatTimer = 1.5;
+        this.state = 'FLEE';
+        this.alertTimer = 0;
+    }
+    blind(duration) {
+        if (this.state === 'RAGDOLL') return;
+        const d = Math.max(0, duration || 0);
+        if (d <= 0) return;
+        this.blindedTimer = Math.max(this.blindedTimer || 0, d);
+        this.flinchTimer = 0;
+        this.state = 'ALERT_STRAFE';
+        this.alertTimer = Math.max(this.alertTimer || 0, d);
+    }
+    takeDamage(amount, isHeadshot = false, hitPoint = null, struckPartName = 'torso', impactVel = null, isWallbang = false, killLabel = null) {
         if (this.state === 'RAGDOLL') return;
         this.health = Math.max(0, this.health - amount);
         const hpRatio = this.health / this.maxHealth;
@@ -2497,7 +2622,7 @@ class Bot {
             this.deaths++; playerScore += (isHeadshot ? 125 : 100) + (isWallbang ? 25 : 0);
             teamScorePhantoms += 10; killCount++; updateMatchStatusHUD(); updateKDDisplay(); triggerXPFeed({ isHeadshot, isWallbang });
             if (typeof onPlayerKillStreak === 'function') onPlayerKillStreak(isHeadshot, isWallbang);
-            const wLabel = (currentWeapon.killLabel || currentWeaponKey.toUpperCase()) + (isWallbang ? ' [WB]' : '');
+            const wLabel = (killLabel || currentWeapon.killLabel || currentWeaponKey.toUpperCase()) + (isWallbang ? ' [WB]' : '');
             addKillFeedEntry('PHANTOM-1', wLabel, this.name, { isHeadshot, isEnemyKill: false });
         }
     }
@@ -2674,6 +2799,7 @@ function playMeleeHitSound(metal = false) {
 }
 
 function meleeAttack(type = 'slash') {
+    if (isUtilityViewmodelBusy()) return; // cannot melee while applying a utility
     if (isDead || meleeState.active || !currentWeapon || currentWeapon.type !== 'MELEE') return;
     const def = MELEE_ATTACKS[type]; if (!def) return;
     meleeState.active = true; meleeState.type = type; meleeState.t = 0; meleeState.hitDone = false;
@@ -2975,6 +3101,7 @@ function cancelReload() {
 var cancelShellReload = cancelReload;
 
 function startShellReload(cfg) {
+    if (isUtilityViewmodelBusy()) return; // utility in hand: don't start a reload
     const targetCapacity = getMaxClipFor(currentWeaponKey);
     if (ammoClip >= targetCapacity || ammoReserve <= 0 || isReloading || isBoltCycling || isDead) return;
 
@@ -3009,11 +3136,11 @@ function startShellReload(cfg) {
         updateAmmoHUD();
         const ammoBox = document.getElementById('ammo-display-box');
         if (ammoBox) { ammoBox.classList.add('ammo-replenish'); setTimeout(() => ammoBox.classList.remove('ammo-replenish'), 120); }
-        const adrMod = (adrenalineTimer > 0) ? 0.55 : 1.0;
+        const adrMod = getAdrenalineMultiplier('reload');
         if (ammoClip >= targetCapacity || ammoReserve <= 0) shellReload.timer = setTimeout(finishShellReload, Math.max(160, cfg.perShellMs * 0.8 * adrMod));
         else shellReload.timer = setTimeout(insertOne, cfg.perShellMs * adrMod);
     };
-    const adrOpenMod = (adrenalineTimer > 0) ? 0.55 : 1.0;
+    const adrOpenMod = getAdrenalineMultiplier('reload');
     shellReload.timer = setTimeout(insertOne, cfg.openMs * adrOpenMod);
 }
 
@@ -3037,11 +3164,12 @@ function finishShellReload() {
         const clipEl = document.getElementById('ammo-clip'); if (clipEl) clipEl.classList.remove('ammo-reloading');
         updateAmmoHUD();
     };
-    const adrPumpMod = (adrenalineTimer > 0) ? 0.55 : 1.0;
+    const adrPumpMod = getAdrenalineMultiplier('reload');
     shellReload.timer = setTimeout(done, cfg.pumpMs * adrPumpMod);
 }
 
 function startReload() {
+    if (isUtilityViewmodelBusy()) return; // utility in hand: don't start a reload
     if (SHELL_RELOAD_WEAPONS[currentWeaponKey]) { startShellReload(SHELL_RELOAD_WEAPONS[currentWeaponKey]); return; }
     const baseMax = getMaxClipFor(currentWeaponKey);
     const isTactical = ammoClip > 0 && currentWeapon.canChamberRound;
@@ -3060,7 +3188,7 @@ function startReload() {
     recoilRotSpring.setTarget(new THREE.Vector3(0.18, 0.14, -0.32));
 
     const baseReloadMs = (typeof playReloadAnimation === 'function') ? playReloadAnimation() : 1400;
-    const reloadMs = baseReloadMs * (adrenalineTimer > 0 ? 0.55 : 1.0);
+    const reloadMs = baseReloadMs * getAdrenalineMultiplier('reload');
     if (typeof playReloadSound === 'function') playReloadSound(currentWeapon.soundProfile || currentWeaponKey, reloadMs);
 
     reloadTimers.push(setTimeout(() => {
@@ -3087,6 +3215,7 @@ function startReload() {
 }
 
 function shoot() {
+    if (isUtilityViewmodelBusy()) return; // utility in hand: cannot fire (apply/throw animation)
     if (currentWeapon.type === 'MELEE') { meleeAttack('slash'); return; }
     if (isReloading) {
         if (ammoClip > 0 && !isDead) {
@@ -3142,7 +3271,7 @@ function executeShot() {
     const muzzle = ATTACHMENTS.muzzle[currentLoadout.muzzle] || ATTACHMENTS.muzzle.none;
     const stock = ATTACHMENTS.stock[currentLoadout.stock] || ATTACHMENTS.stock.standard;
     const handle = ATTACHMENTS.handle[currentLoadout.handle] || ATTACHMENTS.handle.none;
-    const adrRecoilMod = (adrenalineTimer > 0) ? 0.50 : 1.0;
+    const adrRecoilMod = getAdrenalineMultiplier('recoil');
     const totalClimbMod = (muzzle.recoilClimbMod || 1.0) * (stock.recoilClimbMod || 1.0) * (handle.recoilClimbMod || 1.0) * adrRecoilMod;
     const totalKickHMod = (muzzle.recoilKickHMod || 1.0) * (handle.recoilKickHMod || 1.0) * adrRecoilMod;
 
@@ -3239,6 +3368,7 @@ function triggerRespawn() {
     adrenalineTimer = 0;
     goldenAppleTimer = 0;
     goldenAppleRegenActive = false;
+    resetUtilityRuntimeState(); // UX.reset(), clears active arrays, buffs, cooldowns, overlays
     restockAllUtilities();
     updateKillstreakHUD();
     initSpawnLoadout();
@@ -3659,605 +3789,533 @@ function tryInitiateVault() {
 }
 
 /* ==========================================================================
-   TACTICAL UTILITIES SYSTEM (GRENADE, SMOKE, MOLOTOV, FLASHBANG, MEDKIT,
+   TACTICAL UTILITIES SYSTEM v2 (GRENADE, SMOKE, MOLOTOV, FLASHBANG, MEDKIT,
    ADRENALINE SYRINGE, GOLDEN APPLE, AMMO BOX, RPG) & KILLSTREAK REGEN
+   --------------------------------------------------------------------------
+   Presentation + audio are delegated to window.UX (utilitiesFX.js; frozen API
+   in _tools/UTILITY_CONTRACT.md §3). This module owns: balance config, runtime
+   cooldown state, the unified use pipeline + first-person utility viewmodel,
+   real throwable physics, LOS-aware blast damage, smoke/fire volumes, buffs,
+   ammo resupply, bot threat reactions, HUD state and the __utilTest hook.
    ========================================================================== */
 
+/* ------------------------------------------------------------------------- */
+/* UX bridge (utilitiesFX.js is a classic script loaded before game.js)       */
+/* ------------------------------------------------------------------------- */
+function uxAPI() { return (typeof window.UX !== 'undefined' && window.UX) ? window.UX : null; }
+
+function uxAudioPlay(name, opts) {
+    const u = uxAPI();
+    if (!u || !u.audio || typeof u.audio.play !== 'function') return;
+    try { u.audio.play(name, opts); } catch (e) { /* audio must never break gameplay */ }
+}
+function uxAudioLoop(name, opts) {
+    const u = uxAPI();
+    if (!u || !u.audio || typeof u.audio.loop !== 'function') return null;
+    try { return u.audio.loop(name, opts) || null; } catch (e) { return null; }
+}
+function uxHandleStop(handle, fade) {
+    if (!handle) return;
+    try { handle.stop(fade === undefined ? 0.2 : fade); } catch (e) {}
+}
+function uxHandleDispose(handle) {
+    if (!handle) return;
+    try { handle.dispose(); } catch (e) {}
+}
+function uxDisposeObject(obj) {
+    if (!obj) return;
+    const u = uxAPI();
+    if (u && typeof u.disposeObject === 'function') {
+        try { u.disposeObject(obj); return; } catch (e) {}
+    }
+    try { if (obj.parent) obj.parent.remove(obj); } catch (e) {}
+}
+
+let utilitiesFXInitialized = false;
+function initUtilitiesFX() {
+    if (typeof UX === 'undefined' || !UX) return; // utilitiesFX.js is loaded before game.js
+    try { UX.init({ scene: scene, camera: camera, renderer: renderer, quality: 'high' }); } catch (e) {}
+    try { if (UX.audio && typeof UX.audio.init === 'function') UX.audio.init(); } catch (e) {}
+    if (!utilitiesFXInitialized) {
+        utilitiesFXInitialized = true;
+        try { if (typeof UX.preloadUtilityModels === 'function') UX.preloadUtilityModels(); } catch (e) {}
+    }
+}
+try { initUtilitiesFX(); } catch (e) {}
+
+/* ------------------------------------------------------------------------- */
+/* Shared math / raycast scratch (no per-frame allocations)                   */
+/* ------------------------------------------------------------------------- */
+const utilRay = new THREE.Raycaster();
+utilRay.firstHitOnly = true;
+const _uDown = new THREE.Vector3(0, -1, 0);
+const _uUp = new THREE.Vector3(0, 1, 0);
+const _uV1 = new THREE.Vector3();
+const _uV2 = new THREE.Vector3();
+const _uV3 = new THREE.Vector3();
+const _uV4 = new THREE.Vector3();
+const _uV5 = new THREE.Vector3();
+const _uV6 = new THREE.Vector3();
+const _uV7 = new THREE.Vector3();
+const _uV8 = new THREE.Vector3();
+const _uV9 = new THREE.Vector3();
+const _uV10 = new THREE.Vector3();
+const _uV11 = new THREE.Vector3();
+const _uV12 = new THREE.Vector3();
+const _uQuat = new THREE.Quaternion();
+const _uRayFrom = new THREE.Vector3();
+
+/* ------------------------------------------------------------------------- */
+/* DOM helpers (HUD is owned by the HUD teammate: null-guard everything)      */
+/* ------------------------------------------------------------------------- */
+const _hudElCache = Object.create(null);
+function hudEl(id) {
+    const cached = _hudElCache[id];
+    if (cached && cached.isConnected) return cached;
+    const el = (typeof document !== 'undefined') ? document.getElementById(id) : null;
+    if (el) _hudElCache[id] = el;
+    return el;
+}
+function setOverlayOpacity(id, value) {
+    const el = hudEl(id);
+    if (!el) return;
+    const v = Math.max(0, Math.min(1, value || 0)).toFixed(3);
+    // Compare against the real inline style, never a private cache: other code
+    // paths (respawn/clear/external) may write el.style.opacity directly and a
+    // stale cache would then keep the overlay frozen at the old value forever.
+    if (el.style.opacity !== v) el.style.opacity = v;
+}
+
+/* ------------------------------------------------------------------------- */
+/* First-person utility viewmodel (item in hand, bottom-right)                */
+/* ------------------------------------------------------------------------- */
+const utilityViewGroup = new THREE.Group();
+utilityViewGroup.position.set(0.33, -0.34, -0.62);
+utilityViewGroup.rotation.set(0.12, -0.38, 0.10);
+utilityViewGroup.visible = false;
+camera.add(utilityViewGroup);
+
+const utilityView = {
+    active: false,
+    id: null,
+    mode: '',
+    t: 0,
+    duration: 0,
+    releaseAt: -1,
+    released: false,
+    onRelease: null,
+    onEnd: null,
+    mesh: null
+};
+/* 0..1 — drives the weapon-lowering hook in the main render loop. */
+let utilityGunLower = 0;
+
+function fallbackUtilityMesh(id) {
+    const g = new THREE.Group();
+    const colors = { grenade: 0x15803d, smoke: 0x64748b, molotov: 0x78350f, flashbang: 0x0284c7, medkit: 0xf8fafc, syringe: 0x06b6d4, golden_apple: 0xfacc15, ammobox: 0x3f6212, rpg: 0x334155 };
+    try {
+        const mat = new THREE.MeshStandardMaterial({ color: colors[id] || 0x94a3b8, roughness: 0.45, metalness: 0.35 });
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), mat));
+    } catch (e) {}
+    return g;
+}
+
+function buildUtilityMesh(id) {
+    const u = uxAPI();
+    if (u && typeof u.buildUtilityMesh === 'function') {
+        try {
+            const m = u.buildUtilityMesh(id);
+            if (m) return m;
+        } catch (e) {}
+    }
+    return fallbackUtilityMesh(id);
+}
+/* Legacy name kept: the loadout 3D viewer (and any older tooling) calls it. */
+function createUtilityMesh(id) { return buildUtilityMesh(id); }
+
+/* First-person viewmodel framing.
+   Every utility model is normalised to a consistent APPARENT size: the item's
+   screen height is ~11-14% of the viewport at the 0.62m viewmodel plane
+   (FOV 78 => the visible height at 0.62m is ~1.0m, so target mesh height
+   0.11-0.14m). `maxDim` additionally caps very long items (RPG tube) so they
+   never stretch across the screen. Offsets keep the item bottom-right, clear of
+   the crosshair and the weapon panel. Values derived from a Box3 probe of the
+   real UX.buildUtilityMesh() outputs. */
+const UTILITY_VIEWMODEL_TUNE = {
+    grenade: { height: 0.099, maxDim: 0.20, x: 0.00, y: -0.010, z: 0.00, rx: 0.10, ry: 0.00, rz: 0.00 },
+    smoke: { height: 0.087, maxDim: 0.22, x: 0.00, y: 0.005, z: 0.00, rx: 0.06, ry: 0.20, rz: -0.12 },
+    molotov: { height: 0.098, maxDim: 0.24, x: 0.00, y: 0.010, z: 0.00, rx: 0.02, ry: 0.26, rz: -0.16 },
+    flashbang: { height: 0.088, maxDim: 0.22, x: 0.00, y: 0.000, z: 0.00, rx: 0.05, ry: 0.18, rz: -0.14 },
+    medkit: { height: 0.079, maxDim: 0.26, x: -0.005, y: -0.010, z: 0.00, rx: -0.04, ry: 0.30, rz: 0.08 },
+    syringe: { height: 0.114, maxDim: 0.26, x: 0.005, y: 0.005, z: 0.00, rx: 0.05, ry: 0.15, rz: -0.52 },
+    golden_apple: { height: 0.099, maxDim: 0.20, x: 0.00, y: 0.000, z: 0.00, rx: 0.06, ry: 0.22, rz: 0.00 },
+    ammobox: { height: 0.069, maxDim: 0.28, x: -0.005, y: -0.012, z: 0.00, rx: -0.02, ry: 0.26, rz: 0.05 },
+    rpg: { height: 0.068, maxDim: 0.34, x: -0.02, y: 0.010, z: 0.02, rx: 0.02, ry: 1.12, rz: 0.14 }
+};
+
+function fitUtilityViewmodel(mesh, id) {
+    if (!mesh) return;
+    const tune = UTILITY_VIEWMODEL_TUNE[id] || { height: 0.12, maxDim: 0.22 };
+    try {
+        mesh.updateMatrixWorld(true);
+        let box = new THREE.Box3().setFromObject(mesh);
+        if (!box.isEmpty()) {
+            const size = box.getSize(new THREE.Vector3());
+            let scale = tune.height / Math.max(0.0001, size.y);
+            if (tune.maxDim > 0) {
+                const maxDim = Math.max(size.x, size.y, size.z);
+                scale = Math.min(scale, tune.maxDim / Math.max(0.0001, maxDim));
+            }
+            mesh.scale.multiplyScalar(scale);
+            mesh.updateMatrixWorld(true);
+            box = new THREE.Box3().setFromObject(mesh);
+            const center = box.getCenter(new THREE.Vector3());
+            mesh.position.sub(center); // pivot on the item centre
+        }
+        mesh.position.x += tune.x || 0;
+        mesh.position.y += tune.y || 0;
+        mesh.position.z += tune.z || 0;
+        mesh.rotation.set(tune.rx || 0, tune.ry || 0, tune.rz || 0);
+    } catch (e) { /* presentation must never break gameplay */ }
+}
+
+function hideUtilityViewmodel() {
+    if (utilityView.mesh) {
+        uxDisposeObject(utilityView.mesh);
+        try { utilityViewGroup.remove(utilityView.mesh); } catch (e) {}
+        utilityView.mesh = null;
+    }
+    utilityView.active = false;
+    utilityView.id = null;
+    utilityView.mode = '';
+    utilityView.t = 0;
+    utilityView.onRelease = null;
+    utilityView.onEnd = null;
+    utilityViewGroup.visible = false;
+}
+
+/* A queued utility effect must never be lost when a second utility interrupts the
+   first item's animation (e.g. two different buff keys in the same frame). Run any
+   pending release/apply callback once before replacing the viewmodel. */
+function flushPendingUtilityAction() {
+    if (!utilityView.active) return;
+    const pendingRelease = utilityView.onRelease;
+    const pendingEnd = utilityView.onEnd;
+    utilityView.onRelease = null;
+    utilityView.onEnd = null;
+    if (pendingRelease) { try { pendingRelease(); } catch (e) {} }
+    if (pendingEnd) { try { pendingEnd(); } catch (e) {} }
+}
+
+function startUtilityViewmodel(id, mode, duration, releaseAt, onRelease, onEnd) {
+    flushPendingUtilityAction();
+    hideUtilityViewmodel();
+    const mesh = buildUtilityMesh(id);
+    if (mesh) {
+        try {
+            fitUtilityViewmodel(mesh, id);
+            utilityViewGroup.add(mesh);
+        } catch (e) {}
+    }
+    utilityViewGroup.visible = true;
+    utilityView.active = true;
+    utilityView.id = id;
+    utilityView.mode = mode;
+    utilityView.t = 0;
+    utilityView.duration = Math.max(0.05, duration);
+    utilityView.releaseAt = (typeof releaseAt === 'number') ? releaseAt : -1;
+    utilityView.released = false;
+    utilityView.onRelease = onRelease || null;
+    utilityView.onEnd = onEnd || null;
+    utilityView.mesh = mesh;
+}
+
+function updateUtilityViewmodel(dt) {
+    utilityGunLower = THREE.MathUtils.lerp(utilityGunLower, utilityView.active ? 1 : 0, Math.min(1, dt > 0 ? dt * 12 : 0.5));
+    if (!utilityView.active) return;
+    utilityView.t += dt;
+    const p = Math.min(1, utilityView.t / Math.max(0.0001, utilityView.duration));
+    if (!utilityView.released && utilityView.releaseAt >= 0 && utilityView.t >= utilityView.releaseAt) {
+        utilityView.released = true;
+        const cb = utilityView.onRelease;
+        utilityView.onRelease = null;
+        try { if (cb) cb(); } catch (e) {}
+    }
+    const g = utilityViewGroup;
+    if (utilityView.mode === 'throw') {
+        const drawIn = Math.min(1, p / 0.3);
+        const windup = Math.min(1, Math.max(0, (p - 0.10) / 0.42));
+        const release = Math.min(1, Math.max(0, (p - 0.5) / 0.5));
+        g.position.set(
+            0.36 - release * 0.26,
+            -0.34 + drawIn * 0.10 + Math.sin(windup * Math.PI) * 0.05 - release * 0.32,
+            -0.62 + windup * 0.14 + release * 0.24
+        );
+        g.rotation.set(0.12 - release * 1.15, -0.38 + windup * 0.18, 0.10 + windup * 0.35);
+        g.visible = release < 0.96;
+    } else if (utilityView.mode === 'apply') {
+        const bob = Math.sin(utilityView.t * 14) * 0.012;
+        g.position.set(0.18, -0.24 + bob, -0.50);
+        g.rotation.set(0.02, -0.22, 0.05 + Math.sin(utilityView.t * 11) * 0.05);
+        g.visible = true;
+    } else if (utilityView.mode === 'equip') {
+        const raise = Math.min(1, p / 0.75);
+        const kick = p > 0.88 ? (p - 0.88) / 0.12 : 0;
+        g.position.set(0.30 - raise * 0.10, -0.55 + raise * 0.34 - kick * 0.18, -0.55 - raise * 0.24 + kick * 0.26);
+        g.rotation.set(0.28 - raise * 0.24 - kick * 0.55, -0.42 + raise * 0.30, 0.12 - raise * 0.08);
+        g.visible = true;
+    } else if (utilityView.mode === 'toss') {
+        const windup = Math.min(1, Math.max(0, (p - 0.05) / 0.5));
+        const release = Math.min(1, Math.max(0, (p - 0.42) / 0.58));
+        g.position.set(0.34 - release * 0.18, -0.40 + windup * 0.14 - release * 0.22, -0.58 + release * 0.20);
+        g.rotation.set(0.15 - release * 0.8, -0.36 + windup * 0.12, 0.10 + windup * 0.28);
+        g.visible = release < 0.96;
+    } else {
+        g.position.set(0.33, -0.34, -0.62);
+        g.rotation.set(0.12, -0.38, 0.10);
+        g.visible = true;
+    }
+    if (p >= 1) {
+        const cb = utilityView.onEnd;
+        hideUtilityViewmodel();
+        try { if (cb) cb(); } catch (e) {}
+    }
+}
+
+function isUtilityViewmodelBusy() { return utilityView.active; }
+
+/* ------------------------------------------------------------------------- */
+/* Cooldown state / config helpers                                           */
+/* ------------------------------------------------------------------------- */
+function getUtilityCooldownInfo(id) {
+    const totalMs = (UTILITIES[id] && UTILITIES[id].cooldown) || 0;
+    const remainingMs = Math.max(0, utilityCooldownRemaining[id] || 0);
+    return {
+        remainingMs: remainingMs,
+        totalMs: totalMs,
+        ratio: totalMs > 0 ? Math.min(1, remainingMs / totalMs) : 0
+    };
+}
+function isUtilityOnCooldown(id) { return (utilityCooldownRemaining[id] || 0) > 0; }
+function startUtilityCooldown(id) {
+    const u = UTILITIES[id];
+    if (!u) return;
+    utilityCooldownRemaining[id] = u.cooldown || 0;
+    utilityCooldownTotal[id] = u.cooldown || 0;
+}
+
+function getAdrenalineMultiplier(kind) {
+    const active = adrenalineTimer > 0;
+    const u = UTILITIES.syringe;
+    switch (kind) {
+        case 'speed': return active ? (u.speedMult || 1.35) : 1;
+        case 'reload': return active ? (u.reloadMult || 0.55) : 1;
+        case 'recoil': return active ? (u.recoilMult || 0.5) : 1;
+        default: return 1;
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Toast / popup feedback                                                    */
+/* ------------------------------------------------------------------------- */
+let _utilityToastTimer = null;
+function showUtilityToast(text, tone, duration) {
+    const el = hudEl('utility-toast');
+    if (el) {
+        if (el.textContent !== text) el.textContent = text;
+        el.dataset.tone = tone || 'info';
+        el.classList.add('show');
+        if (_utilityToastTimer) clearTimeout(_utilityToastTimer);
+        _utilityToastTimer = setTimeout(() => {
+            el.classList.remove('show');
+            _utilityToastTimer = null;
+        }, duration || 1400);
+        return;
+    }
+    showDamagePopupText(text, tone === 'deny' ? '#ff3b3b' : (tone === 'buff' ? '#22d3ee' : '#ffc933'));
+}
+
+function showDamagePopupText(text, color = '#ffc933') {
+    const container = hudEl('popups-container');
+    if (!container) return;
+    const popup = document.createElement('div');
+    popup.className = 'damage-popup';
+    popup.innerText = text;
+    popup.style.color = color;
+    popup.style.left = '50%';
+    popup.style.top = '62%';
+    popup.style.transform = 'translate(-50%, -50%)';
+    container.appendChild(popup);
+    setTimeout(() => { try { popup.remove(); } catch (e) {} }, 1300);
+}
+
+/* ------------------------------------------------------------------------- */
+/* HUD: utility dock (static HTML owned by HUD; never rebuilt per update)    */
+/* ------------------------------------------------------------------------- */
+let _dockListenerBound = false;
+
+function bindUtilityDock() {
+    const dock = hudEl('utility-dock');
+    if (!dock || _dockListenerBound) return;
+    _dockListenerBound = true;
+    dock.addEventListener('click', (e) => {
+        const slot = e.target && e.target.closest ? e.target.closest('.utility-slot') : null;
+        if (!slot) return;
+        const id = slot.getAttribute('data-utility');
+        if (id && UTILITIES[id]) selectUtility(id, false);
+    });
+}
+
+function ensureUtilityDockSlots() {
+    // The dock is static HTML owned by the HUD teammate: never rebuild innerHTML.
+    const dock = hudEl('utility-dock');
+    if (!dock) return null;
+    bindUtilityDock();
+    return dock.querySelectorAll('.utility-slot');
+}
+
 function updateUtilityHUD() {
-    // 1. Update active utility indicator in weapon telemetry
     const util = UTILITIES[activeUtilityId] || UTILITIES.grenade;
     const curCount = utilityCounts[activeUtilityId] ?? 0;
 
-    const keyEl = document.getElementById('active-utility-key');
-    if (keyEl) keyEl.innerText = util.keyLabel;
+    const keyEl = hudEl('active-utility-key');
+    if (keyEl && keyEl.textContent !== util.keyLabel) keyEl.textContent = util.keyLabel;
 
-    const iconEl = document.getElementById('active-utility-icon');
-    if (iconEl) iconEl.innerText = util.icon;
+    const iconEl = hudEl('active-utility-icon');
+    if (iconEl) {
+        if (iconEl.dataset.utility !== activeUtilityId) iconEl.dataset.utility = activeUtilityId;
+        if (iconEl.textContent) iconEl.textContent = '';
+    }
 
-    const countEl = document.getElementById('grenade-count');
-    if (countEl) countEl.innerText = curCount;
+    const countEl = hudEl('grenade-count');
+    if (countEl) {
+        const txt = String(curCount);
+        if (countEl.textContent !== txt) countEl.textContent = txt;
+    }
 
-    const pipsContainer = document.getElementById('grenade-pips');
+    const pipsContainer = hudEl('grenade-pips');
     if (pipsContainer) {
-        pipsContainer.innerHTML = '';
-        for (let i = 0; i < util.maxCount; i++) {
-            const pip = document.createElement('span');
-            pip.className = 'grenade-pip' + (i < curCount ? ' active' : '');
-            pipsContainer.appendChild(pip);
+        const total = util.maxCount || 1;
+        const active = Math.max(0, Math.min(total, curCount));
+        if (pipsContainer.childElementCount !== total) {
+            pipsContainer.innerHTML = '';
+            for (let i = 0; i < total; i++) {
+                const pip = document.createElement('span');
+                pip.className = 'grenade-pip';
+                pipsContainer.appendChild(pip);
+            }
+        }
+        for (let i = 0; i < pipsContainer.children.length; i++) {
+            pipsContainer.children[i].classList.toggle('active', i < active);
         }
     }
 
-    // 2. Update Tactical Utility Rack dock
-    const dock = document.getElementById('utility-dock');
-    if (dock) {
-        dock.innerHTML = '';
-        Object.keys(UTILITIES).forEach(id => {
+    const nameEl = hudEl('util-detail-name');
+    if (nameEl && nameEl.textContent !== util.name) nameEl.textContent = util.name;
+    const descEl = hudEl('util-detail-desc');
+    if (descEl && descEl.textContent !== util.desc) descEl.textContent = util.desc;
+
+    const slots = ensureUtilityDockSlots();
+    if (slots) {
+        for (let i = 0; i < slots.length; i++) {
+            const slot = slots[i];
+            const id = slot.getAttribute('data-utility');
             const u = UTILITIES[id];
-            const c = utilityCounts[id] ?? 0;
-            const slot = document.createElement('div');
-            slot.className = `utility-slot ${id === activeUtilityId ? 'active' : ''} ${c === 0 ? 'empty' : ''}`;
-            slot.title = `${u.name} [${u.keyLabel}] - ${u.desc}`;
-            slot.innerHTML = `
-                <span class="utility-slot-key">${u.keyLabel}</span>
-                <span class="utility-slot-icon">${u.icon}</span>
-                <span class="utility-slot-count">${c}</span>
-            `;
-            slot.addEventListener('click', () => {
-                selectUtility(id);
-            });
-            dock.appendChild(slot);
-        });
+            if (!u) continue;
+            const count = utilityCounts[id] ?? 0;
+            slot.classList.toggle('active', id === activeUtilityId);
+            slot.classList.toggle('empty', count <= 0);
+            const cdInfo = getUtilityCooldownInfo(id);
+            slot.classList.toggle('on-cooldown', cdInfo.ratio > 0.0005);
+            const cdEl = slot.querySelector('.us-cd');
+            if (cdEl) cdEl.style.setProperty('--cd', cdInfo.ratio.toFixed(3));
+            slot.style.setProperty('--cd', cdInfo.ratio.toFixed(3));
+            const keyEl2 = slot.querySelector('.us-key');
+            if (keyEl2 && keyEl2.textContent !== u.keyLabel) keyEl2.textContent = u.keyLabel;
+            const countEl2 = slot.querySelector('.us-count');
+            if (countEl2 && countEl2.textContent !== String(count)) countEl2.textContent = String(count);
+            const title = `${u.name} [${u.keyLabel}] - ${u.desc}`;
+            if (slot.title !== title) slot.title = title;
+        }
     }
 
-    // Keep legacy grenadeCount synced
+    const telemetry = hudEl('active-utility-telemetry');
+    if (telemetry) {
+        const title = `${util.name} [${util.keyLabel}] - ${curCount} / ${util.maxCount}`;
+        if (telemetry.title !== title) telemetry.title = title;
+    }
+
+    // Keep legacy grenadeCount synced.
     grenadeCount = utilityCounts.grenade ?? 0;
 }
 
-function updateGrenadeHUD() {
-    updateUtilityHUD();
-}
+function updateGrenadeHUD() { updateUtilityHUD(); }
 
-/* --- Procedural Web Audio Sound Synthesizers for Utilities --- */
-function getAudioCtx() {
-    return (typeof audioCtx !== 'undefined' && audioCtx) ? audioCtx : new (window.AudioContext || window.webkitAudioContext)();
-}
-
-function playGrenadeThrowSound() {
-    try {
-        const ctx = getAudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(240, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.25 * (gameSettings.volume ?? 1), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.12);
-    } catch (e) {}
-}
-
-function playExplosionSound() {
-    try {
-        const ctx = getAudioCtx();
-        const duration = 1.1;
-        const bufferSize = ctx.sampleRate * duration;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.22));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(280, ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(45, ctx.currentTime + duration);
-
-        const gain = ctx.createGain();
-        const vol = (gameSettings.volume ?? 1.0) * 0.9;
-        gain.gain.setValueAtTime(vol, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
-
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playSmokeHissSound() {
-    try {
-        const ctx = getAudioCtx();
-        const dur = 2.4;
-        const bufferSize = ctx.sampleRate * dur;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1);
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(1100, ctx.currentTime);
-        filter.Q.setValueAtTime(1.2, ctx.currentTime);
-
-        const gain = ctx.createGain();
-        const vol = (gameSettings.volume ?? 1.0) * 0.35;
-        gain.gain.setValueAtTime(vol, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playGlassBreakSound() {
-    try {
-        const ctx = getAudioCtx();
-        const dur = 0.25;
-        const bufferSize = ctx.sampleRate * dur;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.05));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.setValueAtTime(2200, ctx.currentTime);
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.45 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playFireIgniteSound() {
-    try {
-        const ctx = getAudioCtx();
-        const dur = 1.4;
-        const bufferSize = ctx.sampleRate * dur;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.35));
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(450, ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + dur);
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.7 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
-
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playFlashbangSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Sharp pop
-        const dur = 0.5;
-        const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.04));
-        const noise = ctx.createBufferSource(); noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.setValueAtTime(1200, ctx.currentTime);
-        const gain = ctx.createGain(); gain.gain.setValueAtTime(0.9 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-
-        // Tinnitus ringing
-        const osc = ctx.createOscillator();
-        const tinGain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(3400, ctx.currentTime);
-        tinGain.gain.setValueAtTime(0.32 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        tinGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 3.5);
-        osc.connect(tinGain); tinGain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 3.5);
-    } catch (e) {}
-}
-
-function playMedkitSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Zipper / bandage rustle
-        const dur = 0.35;
-        const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.sin(i * 0.1);
-        const noise = ctx.createBufferSource(); noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.setValueAtTime(1400, ctx.currentTime);
-        const gain = ctx.createGain(); gain.gain.setValueAtTime(0.3 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-
-        // High heal chime
-        const osc = ctx.createOscillator();
-        const oGain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime + 0.1); // D5
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.22);    // A5
-        oGain.gain.setValueAtTime(0.2 * (gameSettings.volume ?? 1.0), ctx.currentTime + 0.1);
-        oGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-        osc.connect(oGain); oGain.connect(ctx.destination);
-        osc.start(ctx.currentTime + 0.1); osc.stop(ctx.currentTime + 0.55);
-    } catch (e) {}
-}
-
-function playAdrenalineSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Syringe click + hiss
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.15);
-        gain.gain.setValueAtTime(0.3 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.15);
-
-        // Double heartbeat thump (lub-dub)
-        [0.2, 0.42].forEach((offset, idx) => {
-            const hOsc = ctx.createOscillator();
-            const hGain = ctx.createGain();
-            hOsc.type = 'sine';
-            hOsc.frequency.setValueAtTime(idx === 0 ? 58 : 48, ctx.currentTime + offset);
-            hGain.gain.setValueAtTime(0.6 * (gameSettings.volume ?? 1.0), ctx.currentTime + offset);
-            hGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.16);
-            hOsc.connect(hGain); hGain.connect(ctx.destination);
-            hOsc.start(ctx.currentTime + offset); hOsc.stop(ctx.currentTime + offset + 0.16);
-        });
-    } catch (e) {}
-}
-
-function playGoldenAppleSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Crisp bite crunch
-        const dur = 0.2;
-        const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.05));
-        const noise = ctx.createBufferSource(); noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter(); filter.type = 'bandpass'; filter.frequency.setValueAtTime(650, ctx.currentTime);
-        const gain = ctx.createGain(); gain.gain.setValueAtTime(0.4 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-
-        // Celestial arpeggio (C5 - E5 - G5 - C6)
-        const notes = [523.25, 659.25, 783.99, 1046.50];
-        notes.forEach((freq, i) => {
-            const t = ctx.currentTime + 0.08 + i * 0.09;
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, t);
-            g.gain.setValueAtTime(0.22 * (gameSettings.volume ?? 1.0), t);
-            g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-            osc.connect(g); g.connect(ctx.destination);
-            osc.start(t); osc.stop(t + 0.45);
-        });
-    } catch (e) {}
-}
-
-function playAmmoBoxSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Heavy steel latch click
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(140, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(50, ctx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.4 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.12);
-
-        // Brass ammo shells clink
-        [0.1, 0.18, 0.26].forEach((offset, idx) => {
-            const pOsc = ctx.createOscillator();
-            const pGain = ctx.createGain();
-            pOsc.type = 'triangle';
-            pOsc.frequency.setValueAtTime(1100 + idx * 300, ctx.currentTime + offset);
-            pGain.gain.setValueAtTime(0.2 * (gameSettings.volume ?? 1.0), ctx.currentTime + offset);
-            pGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.08);
-            pOsc.connect(pGain); pGain.connect(ctx.destination);
-            pOsc.start(ctx.currentTime + offset); pOsc.stop(ctx.currentTime + offset + 0.08);
-        });
-    } catch (e) {}
-}
-
-function playRpgLaunchSound() {
-    try {
-        const ctx = getAudioCtx();
-        // Launch blast pop
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(45, ctx.currentTime + 0.25);
-        gain.gain.setValueAtTime(0.7 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.25);
-
-        // Rocket booster roar
-        const dur = 0.8;
-        const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1);
-        const noise = ctx.createBufferSource(); noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter(); filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(260, ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(680, ctx.currentTime + 0.35);
-        filter.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + dur);
-        const nGain = ctx.createGain();
-        nGain.gain.setValueAtTime(0.6 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        nGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
-        noise.connect(filter); filter.connect(nGain); nGain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playRpgExplosionSound() {
-    try {
-        const ctx = getAudioCtx();
-        const duration = 1.8;
-        const bufferSize = ctx.sampleRate * duration;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.38));
-        }
-        const noise = ctx.createBufferSource(); noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter(); filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(400, ctx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(30, ctx.currentTime + duration);
-
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(1.0 * (gameSettings.volume ?? 1.0), ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-
-        noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-        noise.start();
-    } catch (e) {}
-}
-
-function playKillstreakSound(tier = 1) {
-    try {
-        const ctx = getAudioCtx();
-        const notes = tier === 1 ? [261.63, 329.63, 392.00, 523.25] : [392.00, 523.25, 659.25, 783.99];
-        notes.forEach((freq, idx) => {
-            const t = ctx.currentTime + idx * 0.11;
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = tier === 1 ? 'triangle' : 'sawtooth';
-            osc.frequency.setValueAtTime(freq, t);
-            gain.gain.setValueAtTime(0.35 * (gameSettings.volume ?? 1.0), t);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-            osc.connect(gain); gain.connect(ctx.destination);
-            osc.start(t); osc.stop(t + 0.45);
-        });
-    } catch (e) {}
-}
-
-/* --- 3D Mesh Builders for All Tactical Utilities --- */
-function createGrenadeMesh() {
-    const group = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45, metalness: 0.5 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.85 });
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), bodyMat);
-    body.scale.y = 1.25;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.113, 0.113, 0.035, 12), ringMat);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.07, 8), metalMat);
-    neck.position.y = 0.14;
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.05), metalMat);
-    lever.position.set(0, 0.06, 0.09);
-
-    group.add(body, band, neck, lever);
-    return group;
-}
-
-function createSmokeMesh() {
-    const group = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.35 });
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 });
-
-    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.22, 14), bodyMat);
-    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.077, 0.077, 0.04, 14), stripeMat);
-    stripe.position.y = 0.04;
-    const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.05, 10), metalMat);
-    topCap.position.y = 0.13;
-    const pin = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.005, 6, 12), metalMat);
-    pin.position.set(0.04, 0.14, 0);
-
-    group.add(can, stripe, topCap, pin);
-    return group;
-}
-
-function createMolotovMesh() {
-    const group = new THREE.Group();
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 });
-    const ragMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-
-    const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.20, 12), glassMat);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.035, 0.09, 10), glassMat);
-    neck.position.y = 0.14;
-    const rag = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6), ragMat);
-    rag.position.set(0.01, 0.21, 0); rag.rotation.z = 0.25;
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 8), flameMat);
-    flame.position.set(0.02, 0.26, 0);
-
-    const flameLight = new THREE.PointLight(0xf97316, 1.8, 4);
-    flameLight.position.copy(flame.position);
-
-    group.add(bottleBody, neck, rag, flame, flameLight);
-    return group;
-}
-
-function createFlashbangMesh() {
-    const group = new THREE.Group();
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.88 });
-    const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.19, 14), metalMat);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.067, 0.03, 14), blueMat);
-    const cap1 = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.02, 14), darkMat);
-    cap1.position.y = 0.095;
-    const cap2 = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.02, 14), darkMat);
-    cap2.position.y = -0.095;
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.14, 0.04), metalMat);
-    lever.position.set(0, 0.04, 0.06);
-
-    group.add(body, band, cap1, cap2, lever);
-    return group;
-}
-
-function createMedkitMesh() {
-    const group = new THREE.Group();
-    const caseMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-    const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
-
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.20, 0.12), caseMat);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.01), redMat);
-    crossV.position.z = 0.061;
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.01), redMat);
-    crossH.position.z = 0.061;
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.02), handleMat);
-    handle.position.y = 0.11;
-
-    group.add(box, crossV, crossH, handle);
-    return group;
-}
-
-function createSyringeMesh() {
-    const group = new THREE.Group();
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.1, transparent: true, opacity: 0.65 });
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.25, metalness: 0.9 });
-
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 12), glassMat);
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.18, 12), coreMat);
-    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.12, 8), metalMat);
-    plunger.position.y = 0.14;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 6, 12), metalMat);
-    ring.position.y = 0.20;
-    const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.10, 6), metalMat);
-    needle.position.y = -0.16;
-
-    group.add(barrel, core, plunger, ring, needle);
-    return group;
-}
-
-function createGoldenAppleMesh() {
-    const group = new THREE.Group();
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.92 });
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.4 });
-
-    const apple = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), goldMat);
-    apple.scale.set(1.0, 0.95, 1.0);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.06, 6), stemMat);
-    stem.position.y = 0.14; stem.rotation.z = 0.15;
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.03), leafMat);
-    leaf.position.set(0.03, 0.15, 0); leaf.rotation.z = -0.4;
-
-    const sparkle = new THREE.PointLight(0xfacc15, 2.0, 5);
-    sparkle.position.set(0, 0.1, 0);
-
-    group.add(apple, stem, leaf, sparkle);
-    return group;
-}
-
-function createAmmoBoxMesh() {
-    const group = new THREE.Group();
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.5, metalness: 0.3 });
-    const metalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.8 });
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.18), boxMat);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.19), metalMat);
-    lid.position.y = 0.11;
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.02), metalMat);
-    handle.position.y = 0.14;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.005), stripeMat);
-    stripe.position.set(0, 0, 0.091);
-
-    group.add(box, lid, handle, stripe);
-    return group;
-}
-
-function createRpgMesh() {
-    const group = new THREE.Group();
-    const warheadMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45, metalness: 0.4 });
-    const tipMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.3, metalness: 0.85 });
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.8 });
-    const finMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 });
-
-    const warheadCone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 12), warheadMat);
-    warheadCone.position.z = -0.22; warheadCone.rotation.x = -Math.PI / 2;
-    const detonator = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.08, 8), tipMat);
-    detonator.position.z = -0.34; detonator.rotation.x = -Math.PI / 2;
-    const rocketBody = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 12), bodyMat);
-    rocketBody.position.z = 0.08; rocketBody.rotation.x = Math.PI / 2;
-
-    // 4 Stabilization Fins
-    for (let i = 0; i < 4; i++) {
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.12, 0.10), finMat);
-        fin.position.z = 0.25;
-        fin.rotation.z = (i * Math.PI) / 2;
-        group.add(fin);
-    }
-
-    group.add(warheadCone, detonator, rocketBody);
-    return group;
-}
-
-function createUtilityMesh(id) {
-    switch (id) {
-        case 'grenade': return createGrenadeMesh();
-        case 'smoke': return createSmokeMesh();
-        case 'molotov': return createMolotovMesh();
-        case 'flashbang': return createFlashbangMesh();
-        case 'medkit': return createMedkitMesh();
-        case 'syringe': return createSyringeMesh();
-        case 'golden_apple': return createGoldenAppleMesh();
-        case 'ammobox': return createAmmoBoxMesh();
-        case 'rpg': return createRpgMesh();
-        default: return createGrenadeMesh();
+/* Cheap per-frame cooldown sweep update (only writes when the ratio changes). */
+function updateCooldownHUD() {
+    const dock = hudEl('utility-dock');
+    if (!dock) return;
+    const slots = dock.querySelectorAll('.utility-slot');
+    for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        const id = slot.getAttribute('data-utility');
+        if (!id || !UTILITIES[id]) continue;
+        const info = getUtilityCooldownInfo(id);
+        const ratioStr = info.ratio.toFixed(3);
+        const cdEl = slot.querySelector('.us-cd');
+        // Read the live style (not a cache) so external writes can never desync us.
+        if (cdEl && cdEl.style.getPropertyValue('--cd') !== ratioStr) cdEl.style.setProperty('--cd', ratioStr);
+        if (slot.style.getPropertyValue('--cd') !== ratioStr) slot.style.setProperty('--cd', ratioStr);
+        slot.classList.toggle('on-cooldown', info.ratio > 0.0005);
     }
 }
 
-/* --- Utility Selection & Execution --- */
+/* Buff bar (#buff-adrenaline / #buff-golden-apple). */
+const _buffEls = { resolved: false, ad: null, adFill: null, adVal: null, gp: null, gpFill: null, gpVal: null };
+function getBuffEls() {
+    if (_buffEls.resolved && (!_buffEls.ad || _buffEls.ad.isConnected)) return _buffEls;
+    _buffEls.ad = hudEl('buff-adrenaline');
+    _buffEls.gp = hudEl('buff-golden-apple');
+    _buffEls.adFill = _buffEls.ad ? _buffEls.ad.querySelector('.buff-fill') : null;
+    _buffEls.gpFill = _buffEls.gp ? _buffEls.gp.querySelector('.buff-fill') : null;
+    _buffEls.adVal = (_buffEls.ad && _buffEls.ad.querySelector('.buff-val')) || hudEl('buff-adrenaline-timer');
+    _buffEls.gpVal = (_buffEls.gp && _buffEls.gp.querySelector('.buff-val')) || hudEl('buff-gapple-val');
+    _buffEls.resolved = true;
+    return _buffEls;
+}
+function updateBuffHUD() {
+    const els = getBuffEls();
+    const adActive = adrenalineTimer > 0;
+    const adExp = adActive && adrenalineTimer < 3;
+    if (els.ad) {
+        els.ad.classList.toggle('hidden', !adActive);
+        els.ad.classList.toggle('buff-expiring', adExp);
+        if (els.adFill) els.adFill.style.setProperty('--p', adActive ? Math.min(1, adrenalineTimer / (UTILITIES.syringe.duration || 12)).toFixed(3) : '0');
+        const txt = adActive ? `${adrenalineTimer.toFixed(1)}s` : '';
+        if (els.adVal && els.adVal.textContent !== txt) els.adVal.textContent = txt;
+    }
+    const gpActive = goldenAppleTimer > 0;
+    const gpExp = gpActive && goldenAppleTimer < 3;
+    if (els.gp) {
+        els.gp.classList.toggle('hidden', !gpActive);
+        els.gp.classList.toggle('buff-expiring', gpExp);
+        if (els.gpFill) els.gpFill.style.setProperty('--p', gpActive ? Math.min(1, goldenAppleTimer / (UTILITIES.golden_apple.duration || 35)).toFixed(3) : '0');
+        const txt = gpActive ? `${Math.round(health)} HP` : '';
+        if (els.gpVal && els.gpVal.textContent !== txt) els.gpVal.textContent = txt;
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Utility selection                                                         */
+/* ------------------------------------------------------------------------- */
 function selectUtility(id, notify = true) {
     if (!UTILITIES[id]) return;
-    activeUtilityId = id;
-    updateUtilityHUD();
-    if (notify) {
-        showDamagePopupText(`${UTILITIES[id].name} SELECTED [${UTILITIES[id].keyLabel}]`, '#ffc933');
+    uxAudioPlay('select', { gain: 0.7 });
+    if (activeUtilityId !== id) {
+        activeUtilityId = id;
+        updateUtilityHUD();
     }
+    if (notify) showUtilityToast(`${UTILITIES[id].name} SELECTED [${UTILITIES[id].keyLabel}]`, 'info', 1400);
 }
 
 function cycleUtility(dir = 1) {
@@ -4277,721 +4335,1311 @@ function useActiveUtility() {
     useUtility(activeUtilityId);
 }
 
-function showDamagePopupText(text, color = '#ffc933') {
-    const container = document.getElementById('popups-container');
-    if (!container) return;
-    const popup = document.createElement('div');
-    popup.className = 'damage-popup';
-    popup.innerText = text;
-    popup.style.color = color;
-    popup.style.left = '50%';
-    popup.style.top = '65%';
-    popup.style.transform = 'translate(-50%, -50%)';
-    container.appendChild(popup);
-    setTimeout(() => popup.remove(), 1200);
-}
-
-function useUtility(id) {
-    if (isDead) return;
+/* ------------------------------------------------------------------------- */
+/* Unified use pipeline                                                      */
+/* ------------------------------------------------------------------------- */
+function useUtility(id, opts) {
+    opts = opts || {};
+    if (isDead) return false;
     const u = UTILITIES[id];
-    if (!u) return;
+    if (!u) return false;
+    if (!controls.isLocked && !opts.force) return false;
 
-    const count = utilityCounts[id] ?? 0;
+    const count = utilityCounts[id] || 0;
     if (count <= 0) {
-        showDamagePopupText(`NO ${u.name} (GET 5/10 KILLSTREAK TO REGEN)`, '#ff3b3b');
-        return;
+        uxAudioPlay('ui_deny', { gain: 0.8 });
+        showUtilityToast(`NO ${u.name} LEFT - ALL UTILITIES REGEN AT 5 / 10 KILLSTREAK`, 'deny');
+        return false;
+    }
+    if (!opts.ignoreCooldown && isUtilityOnCooldown(id)) {
+        uxAudioPlay('ui_deny', { gain: 0.6 });
+        const info = getUtilityCooldownInfo(id);
+        showUtilityToast(`${u.shortName} RECHARGING ${(info.remainingMs / 1000).toFixed(1)}s`, 'warn', 1200);
+        return false;
+    }
+    if (utilityView.active && utilityView.id === id) return false; // same item animation still playing
+    if (id === 'medkit' && health >= maxPlayerHealth) {
+        uxAudioPlay('empty', { gain: 0.6 });
+        showUtilityToast(`HEALTH FULL (${Math.round(health)} / ${maxPlayerHealth})`, 'info', 1400);
+        return false;
     }
 
-    const now = performance.now();
-    if (now - lastUtilityActionTime < (u.cooldown || 800)) return;
-    lastUtilityActionTime = now;
+    // Cancel weapon states that the utility animation replaces (never break them).
+    if (typeof isReloading !== 'undefined' && isReloading) { try { cancelReload(); } catch (e) {} }
+    if (isADS) { isADS = false; adsStartTime = 0; const scope = hudEl('sniper-scope'); if (scope) scope.style.opacity = '0'; }
+    try { cancelInspect(true); } catch (e) {}
+    window.isMouseDown = false;
 
-    if (isReloading) cancelReload();
-    cancelInspect(true);
+    utilityCounts[id] = count - 1;
+    lastUtilityActionTime = performance.now();
+    startUtilityCooldown(id);
+    updateUtilityHUD();
 
     switch (id) {
         case 'grenade':
         case 'smoke':
         case 'molotov':
         case 'flashbang':
-            throwThrowable(id);
+            startUtilityViewmodel(id, 'throw', 0.42, 0.17, () => spawnThrowable(id), null);
             break;
         case 'medkit':
-            useMedkit();
+            startUtilityViewmodel(id, 'apply', u.useTime || 0.8, -1, null, () => applyMedkit());
             break;
         case 'syringe':
-            useAdrenalineSyringe();
+            startUtilityViewmodel(id, 'apply', u.useTime || 0.45, -1, null, () => applyAdrenaline());
             break;
         case 'golden_apple':
-            useGoldenApple();
+            startUtilityViewmodel(id, 'apply', u.useTime || 0.45, -1, null, () => applyGoldenApple());
             break;
         case 'ammobox':
-            useAmmoBox();
+            startUtilityViewmodel(id, 'toss', u.useTime || 0.45, 0.20, () => beginAmmoRefill(), null);
             break;
         case 'rpg':
-            fireRpgRocket();
+            startUtilityViewmodel(id, 'equip', (u.equipTime || 0.55) + 0.07, (u.equipTime || 0.55), () => launchRpgRocket(), null);
             break;
+        default:
+            break;
+    }
+    return true;
+}
+
+/* Legacy alias: throws the active frag directly. */
+function throwGrenade() { useUtility('grenade'); }
+
+/* ------------------------------------------------------------------------- */
+/* Throwable physics                                                         */
+/* ------------------------------------------------------------------------- */
+function utilityFloorY(x, z, fromY) {
+    const fallback = (typeof currentMapConfig !== 'undefined' && currentMapConfig && currentMapConfig.floorY !== undefined)
+        ? currentMapConfig.floorY : 0;
+    // Probe downward from just above the caller's height so roofs above the
+    // object can never be mistaken for the floor underneath it.
+    const startY = (typeof fromY === 'number' && isFinite(fromY)) ? (fromY + 0.05) : (fallback + 10);
+    _uRayFrom.set(x, startY, z);
+    utilRay.set(_uRayFrom, _uDown);
+    utilRay.near = 0;
+    utilRay.far = 40;
+    const hits = utilRay.intersectObjects(collidableObjects, false);
+    for (let i = 0; i < hits.length; i++) {
+        if (hits[i].face) return hits[i].point.y;
+    }
+    return fallback;
+}
+
+function hasClearLine(from, to) {
+    _uV11.subVectors(to, from);
+    const dist = _uV11.length();
+    if (dist < 0.08) return true;
+    _uV11.divideScalar(dist);
+    utilRay.set(from, _uV11);
+    utilRay.near = 0.05;
+    utilRay.far = Math.max(0.1, dist - 0.3);
+    const hits = utilRay.intersectObjects(collidableObjects, false);
+    for (let i = 0; i < hits.length; i++) {
+        const h = hits[i];
+        if (h.object && h.object.userData && h.object.userData.isGlassBroken) continue;
+        return false;
+    }
+    return true;
+}
+
+function surfaceKindFromObject(obj) {
+    const type = (obj && obj.userData && obj.userData.materialType) ? obj.userData.materialType : 'concrete';
+    switch (type) {
+        case 'steel': return 'metal';
+        case 'wood':
+        case 'drywall': return 'wood';
+        case 'glass': return 'concrete';
+        default: return 'concrete';
     }
 }
 
-function throwThrowable(id) {
-    const u = UTILITIES[id];
-    utilityCounts[id]--;
-    updateUtilityHUD();
-    playGrenadeThrowSound();
-
-    recoilRotSpring.shove(new THREE.Vector3(-0.85, 0.2, 0.4));
-    recoilPosSpring.shove(new THREE.Vector3(0, -0.22, 0.25));
-
-    const mesh = createUtilityMesh(id);
-    const startPos = new THREE.Vector3();
-    camera.getWorldPosition(startPos);
-
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-    startPos.addScaledVector(forward, 0.65);
-    startPos.y -= 0.12;
-    mesh.position.copy(startPos);
-    scene.add(mesh);
-
-    const playerWorldVel = new THREE.Vector3(-velocity.x, 0, velocity.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yawObject.rotation.y);
-    const throwVel = forward.clone().multiplyScalar(24.0);
-    throwVel.y += 5.5;
-    throwVel.addScaledVector(playerWorldVel, 0.35);
-
-    activeGrenades.push({
-        id,
-        mesh,
-        vel: throwVel,
-        spin: new THREE.Vector3(Math.random() * 10 - 5, Math.random() * 10 - 5, Math.random() * 10 - 5),
-        age: 0,
-        fuse: u.fuse || 2.5
-    });
+function getPlayerWorldVelocity(target) {
+    target.set(-velocity.x, 0, velocity.z);
+    if (typeof yawObject !== 'undefined' && yawObject) target.applyAxisAngle(_uUp, yawObject.rotation.y);
+    return target;
 }
 
-function throwGrenade() {
-    useUtility('grenade');
+function notifyBotsOfThreat(pos, radius) {
+    for (let i = 0; i < bots.length; i++) {
+        const bot = bots[i];
+        if (!bot || !bot.mesh) continue;
+        if (!bot.isRemote && !botsEnabled) continue;
+        if (bot.state === 'RAGDOLL') continue;
+        if (bot.mesh.position.distanceTo(pos) <= radius) {
+            try { if (typeof bot.onExplosiveThreat === 'function') bot.onExplosiveThreat(pos); } catch (e) {}
+        }
+    }
+}
+
+function spawnThrowable(id) {
+    const u = UTILITIES[id];
+    if (!u) return;
+    const mesh = buildUtilityMesh(id);
+    const startPos = camera.getWorldPosition(_uV1);
+    const forward = _uV2.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    startPos.addScaledVector(forward, 0.7);
+    startPos.y -= 0.12;
+    if (mesh) {
+        mesh.position.copy(startPos);
+        scene.add(mesh);
+    }
+    const playerVel = getPlayerWorldVelocity(_uV3).multiplyScalar(0.35);
+    // NOTE: clone — _uV2 is shared scratch and is reused later this frame.
+    const throwVel = forward.clone().multiplyScalar(u.throwSpeed || 22);
+    throwVel.y += (u.throwUp || 5.2);
+    throwVel.add(playerVel);
+
+    const entry = {
+        id: id,
+        mesh: mesh,
+        vel: throwVel,
+        age: 0,
+        fuse: (id === 'molotov') ? 3.0 : (u.fuse || 2.6),
+        landedAt: -1,
+        resting: false,
+        bounces: 0,
+        beepTimer: 0.42,
+        threatTimer: 0.05,
+        spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9),
+        led: null,
+        trail: null
+    };
+    if (mesh) {
+        try {
+            const ledColor = (id === 'smoke') ? 0x22c55e : (id === 'flashbang' ? 0x38bdf8 : 0xef4444);
+            const led = new THREE.PointLight(ledColor, 0, 2.4);
+            mesh.add(led);
+            entry.led = led;
+        } catch (e) {}
+        const fx = uxAPI();
+        if (fx && typeof fx.spawnThrowTrail === 'function') {
+            try { entry.trail = fx.spawnThrowTrail(mesh, id) || null; } catch (e) { entry.trail = null; }
+        }
+    }
+    activeGrenades.push(entry);
+    uxAudioPlay('throw', { pos: startPos });
+    cameraRecoilSpring.shove(new THREE.Vector3(-0.07, (Math.random() - 0.5) * 0.03, 0));
+    // Bots near the predicted arc get spooked early.
+    notifyBotsOfThreat(startPos, (u.radius || 8) * 1.1);
+}
+
+function removeThrowableAt(index, silent) {
+    const g = activeGrenades[index];
+    if (!g) return;
+    uxHandleStop(g.trail, 0.15);
+    if (g.led && g.mesh) { try { g.mesh.remove(g.led); } catch (e) {} }
+    if (g.mesh) uxDisposeObject(g.mesh);
+    activeGrenades.splice(index, 1);
+    if (!silent) { /* detonation already handled by caller */ }
+}
+
+function handleThrowableBounce(g, point, normal, impactSpeed, obj) {
+    const surface = obj ? surfaceKindFromObject(obj) : 'ground';
+    uxAudioPlay('bounce', { pos: point, material: surface, gain: Math.min(1, 0.35 + impactSpeed / 14) });
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnImpactPuff === 'function' && impactSpeed > 2.0) {
+        try { fx.spawnImpactPuff(point, normal, { surface: surface, speed: impactSpeed }); } catch (e) {}
+    }
+}
+
+function detonateThrowableEntry(g) {
+    const id = g.id;
+    const detPos = new THREE.Vector3(g.mesh ? g.mesh.position.x : 0, g.mesh ? g.mesh.position.y : 0, g.mesh ? g.mesh.position.z : 0);
+    if (id === 'smoke') detonateSmoke(detPos);
+    else if (id === 'flashbang') detonateFlashbang(detPos);
+    else if (id === 'molotov') detonateMolotov(detPos);
+    else detonateGrenade(detPos);
+}
+
+function updateThrowables(dt) {
+    for (let i = activeGrenades.length - 1; i >= 0; i--) {
+        const g = activeGrenades[i];
+        if (!g || !g.mesh) { activeGrenades.splice(i, 1); continue; }
+        const u = UTILITIES[g.id] || UTILITIES.grenade;
+        g.age += dt;
+
+        // Fuse beeps accelerate as the timer runs down; LED blinks with them.
+        if (g.id === 'grenade' || g.id === 'flashbang') {
+            g.beepTimer -= dt;
+            if (g.beepTimer <= 0 && g.age < g.fuse - 0.04) {
+                const remaining = Math.max(0.04, g.fuse - g.age);
+                g.beepTimer = THREE.MathUtils.clamp(remaining * 0.3, 0.06, 0.5);
+                uxAudioPlay('grenade_fuse', { pos: g.mesh.position, gain: 0.7 });
+                if (g.led) g.led.intensity = 1.0;
+            }
+        }
+        if (g.led && g.led.intensity > 0) g.led.intensity = Math.max(0, g.led.intensity - dt * 3.5);
+
+        // Threats keep bots moving away while the fuse burns.
+        g.threatTimer -= dt;
+        if (g.threatTimer <= 0) {
+            g.threatTimer = 0.28;
+            if (g.id !== 'smoke') notifyBotsOfThreat(g.mesh.position, (u.radius || 8) * 1.35);
+        }
+
+        // --- integrate + collide (ray sweep per frame) ---
+        g.vel.y -= (u.gravity || 18.5) * dt;
+        const speed = g.vel.length();
+        if (speed > 0.0001 && !g.resting) {
+            _uV1.copy(g.vel).multiplyScalar(dt);
+            const stepLen = _uV1.length();
+            if (stepLen > 0.00001) {
+                _uV2.copy(_uV1).divideScalar(stepLen);
+                utilRay.set(g.mesh.position, _uV2);
+                utilRay.near = 0;
+                utilRay.far = stepLen + 0.16;
+                const hits = utilRay.intersectObjects(collidableObjects, false);
+                let hit = null;
+                for (let h = 0; h < hits.length; h++) {
+                    const cand = hits[h];
+                    if (cand.distance <= 0.02) continue;
+                    if (cand.object && cand.object.userData && cand.object.userData.isGlassBroken) continue;
+                    if (!cand.face) continue;
+                    hit = cand;
+                    break;
+                }
+                if (hit) {
+                    const normal = _uV3.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).normalize();
+                    if (g.id === 'molotov') {
+                        detonateMolotov(_uV4.copy(hit.point));
+                        removeThrowableAt(i, true);
+                        continue;
+                    }
+                    const vn = g.vel.dot(normal);
+                    if (vn < 0) {
+                        if (Math.abs(vn) < 1.4 && normal.y > 0.6) {
+                            // Settle on a floor-like surface instead of jittering.
+                            g.mesh.position.copy(hit.point).addScaledVector(normal, 0.16);
+                            g.vel.y = 0;
+                            const damp = Math.max(0, 1 - 7 * dt);
+                            g.vel.x *= damp;
+                            g.vel.z *= damp;
+                            g.spin.multiplyScalar(Math.max(0, 1 - 4 * dt));
+                            if (g.id === 'smoke' && g.landedAt < 0) g.landedAt = g.age;
+                            if (g.vel.x * g.vel.x + g.vel.z * g.vel.z < 0.02) g.resting = true;
+                        } else {
+                            g.vel.addScaledVector(normal, -(1 + (u.restitution || 0.42)) * vn);
+                            // tangential friction so it settles instead of sliding forever
+                            const vn2 = g.vel.dot(normal);
+                            _uV5.copy(normal).multiplyScalar(vn2);
+                            _uV6.copy(g.vel).sub(_uV5).multiplyScalar(0.74);
+                            g.vel.copy(_uV5).add(_uV6);
+                            g.mesh.position.copy(hit.point).addScaledVector(normal, 0.16);
+                            const impactSpeed = Math.abs(vn);
+                            handleThrowableBounce(g, hit.point, normal, impactSpeed, hit.object);
+                            g.spin.multiplyScalar(0.8);
+                            g.bounces++;
+                        }
+                    } else {
+                        g.mesh.position.copy(hit.point).addScaledVector(normal, 0.16);
+                    }
+                    if (g.id === 'smoke' && g.landedAt < 0 && g.vel.length() < 2.4) g.landedAt = g.age;
+                } else {
+                    g.mesh.position.addScaledVector(g.vel, dt);
+                }
+            }
+        } else {
+            g.mesh.position.addScaledVector(g.vel, dt);
+        }
+
+        // Floor clamp / roll.
+        const floorY = utilityFloorY(g.mesh.position.x, g.mesh.position.z, g.mesh.position.y) + 0.13;
+        if (g.mesh.position.y <= floorY) {
+            g.mesh.position.y = floorY;
+            if (g.id === 'molotov') {
+                detonateMolotov(_uV4.copy(g.mesh.position));
+                removeThrowableAt(i, true);
+                continue;
+            }
+            const impactSpeed = -g.vel.y;
+            if (impactSpeed > 1.4) {
+                g.vel.y = -g.vel.y * (u.restitution || 0.42);
+                g.vel.x *= 0.74;
+                g.vel.z *= 0.74;
+                if (impactSpeed > 1.8) {
+                    _uV7.copy(g.mesh.position);
+                    _uV7.y -= 0.1;
+                    handleThrowableBounce(g, _uV7, _uUp, impactSpeed, null);
+                }
+            } else {
+                g.vel.y = 0;
+                const damp = Math.max(0, 1 - 7 * dt);
+                g.vel.x *= damp;
+                g.vel.z *= damp;
+                g.spin.multiplyScalar(Math.max(0, 1 - 4 * dt));
+                if (g.id === 'smoke' && g.landedAt < 0) g.landedAt = g.age;
+                if (g.vel.x * g.vel.x + g.vel.z * g.vel.z < 0.02) g.resting = true;
+            }
+        }
+
+        // Spin.
+        g.mesh.rotation.x += g.spin.x * dt;
+        g.mesh.rotation.y += g.spin.y * dt;
+        g.mesh.rotation.z += g.spin.z * dt;
+
+        // --- fuse / deploy ---
+        const deployDelay = (u.deployDelay || 0.35);
+        const smokeReady = (g.id === 'smoke' && g.landedAt >= 0 && g.age >= Math.min(g.fuse, g.landedAt + deployDelay));
+        if (g.age >= g.fuse || smokeReady) {
+            detonateThrowableEntry(g);
+            removeThrowableAt(i, true);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Detonations / blast damage                                                */
+/* ------------------------------------------------------------------------- */
+function pushExplosionRecord(kind, pos, radius) {
+    activeExplosions.push({ kind: kind, pos: pos.clone(), radius: radius, age: 0, duration: 0.6 });
+    if (activeExplosions.length > 8) activeExplosions.shift();
+}
+
+function applyBlastShake(blastPos, falloff, kindPos) {
+    const camPos = camera.getWorldPosition(_uV8);
+    _uV9.copy(blastPos).sub(camPos);
+    const right = _uV10.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    const side = _uV9.dot(right) >= 0 ? 1 : -1;
+    const mag = ((kindPos === 'rpg') ? 1.15 : 0.62) * Math.min(1.4, (falloff || 0) + 0.25);
+    cameraRecoilSpring.shove(new THREE.Vector3(
+        (Math.random() - 0.5) * 0.5 * mag,
+        (Math.random() - 0.5) * 0.3 * mag,
+        side * 0.3 * mag
+    ));
+}
+
+function applyBlastDamage(blastPos, radius, maxDmg, selfScale, killLabel, kind, armed) {
+    const botChest = _uV5;
+    const blastVel = _uV6;
+    for (let i = 0; i < bots.length; i++) {
+        const bot = bots[i];
+        if (!bot || !bot.mesh) continue;
+        if (!bot.isRemote && !botsEnabled) continue;
+        if (bot.state === 'RAGDOLL') continue;
+        botChest.set(bot.mesh.position.x, bot.mesh.position.y + 1.0 * BOT_SCALE, bot.mesh.position.z);
+        const dist = botChest.distanceTo(blastPos);
+        if (dist > radius) continue;
+        if (!hasClearLine(blastPos, botChest)) continue; // walls block the blast
+        const falloff = Math.pow(1 - dist / radius, 1.1);
+        const dmg = Math.round(maxDmg * falloff);
+        if (dmg <= 0) continue;
+        blastVel.copy(botChest).sub(blastPos);
+        if (blastVel.lengthSq() < 0.0001) blastVel.set(0, 1, 0);
+        blastVel.normalize();
+        blastVel.multiplyScalar((kind === 'rpg' ? 42 : 30) * Math.max(0.35, falloff));
+        blastVel.y = Math.max(blastVel.y, 2.5);
+        bot.takeDamage(dmg, false, botChest, 'torso', blastVel, false, killLabel);
+        if (bot.state !== 'RAGDOLL') {
+            _uV7.copy(blastVel).normalize();
+            bot.mesh.position.addScaledVector(_uV7, falloff * 0.6);
+            try { if (typeof bot.onExplosiveThreat === 'function') bot.onExplosiveThreat(blastPos); } catch (e) {}
+        }
+    }
+
+    // Player self-damage: LOS reduces it, distance falloff scales it.
+    const playerPos = camera.getWorldPosition(_uV8);
+    const pdist = playerPos.distanceTo(blastPos);
+    if (pdist <= radius) {
+        const falloff = Math.pow(1 - pdist / radius, 1.1);
+        const blocked = !hasClearLine(blastPos, playerPos);
+        if (armed !== false) {
+            const selfDmg = Math.round(maxDmg * falloff * selfScale * (blocked ? 0.25 : 1));
+            if (selfDmg > 0) {
+                uxAudioPlay('blast_hit', { pos: blastPos, gain: Math.min(1, 0.4 + falloff) });
+                damagePlayer(selfDmg, null);
+            }
+        }
+        applyBlastShake(blastPos, falloff, kind);
+    } else if (pdist <= radius * 1.6) {
+        applyBlastShake(blastPos, 0.16, kind);
+    }
 }
 
 function detonateGrenade(pos) {
-    playExplosionSound();
-    breakGlassInRadius(pos, GRENADE_RADIUS);
+    const u = UTILITIES.grenade;
+    const p = new THREE.Vector3(pos.x, pos.y, pos.z);
+    uxAudioPlay('explosion', { pos: p });
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnExplosion === 'function') { try { fx.spawnExplosion(p, { kind: 'frag', radius: u.radius }); } catch (e) {} }
+    try { breakGlassInRadius(p, u.radius); } catch (e) {}
+    pushExplosionRecord('frag', p, u.radius);
+    applyBlastDamage(p, u.radius, u.damage, u.selfScale, 'FRAG', 'frag', true);
+    notifyBotsOfThreat(p, u.radius * 1.1);
+}
 
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 });
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 14), coreMat);
-    core.position.copy(pos);
-    scene.add(core);
-
-    const waveMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.75, wireframe: true });
-    const wave = new THREE.Mesh(new THREE.SphereGeometry(1.0, 16, 12), waveMat);
-    wave.position.copy(pos);
-    scene.add(wave);
-
-    const flashLight = new THREE.PointLight(0xf97316, 6, 22);
-    flashLight.position.copy(pos).add(new THREE.Vector3(0, 0.5, 0));
-    scene.add(flashLight);
-
-    const sparks = [];
-    const sparkGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-    for (let i = 0; i < 18; i++) {
-        const sMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfbbf24 : 0xef4444, transparent: true, opacity: 1 });
-        const sMesh = new THREE.Mesh(sparkGeo, sMat);
-        sMesh.position.copy(pos);
-        const sVel = new THREE.Vector3((Math.random() - 0.5) * 22, Math.random() * 14 + 3, (Math.random() - 0.5) * 22);
-        scene.add(sMesh);
-        sparks.push({ mesh: sMesh, mat: sMat, vel: sVel });
-    }
-
-    activeExplosions.push({ core, coreMat, wave, waveMat, flashLight, sparks, age: 0, duration: 0.55 });
-
-    bots.forEach(bot => {
-        if (!bot.isRemote && !botsEnabled) return;
-        if (bot.state === 'RAGDOLL') return;
-        const botCenter = bot.mesh.position.clone().add(new THREE.Vector3(0, 0.9 * BOT_SCALE, 0));
-        const dist = botCenter.distanceTo(pos);
-        if (dist <= GRENADE_RADIUS) {
-            const falloff = 1 - (dist / GRENADE_RADIUS);
-            const dmg = Math.round(145 * Math.pow(falloff, 0.85));
-            const blastVel = botCenter.clone().sub(pos).normalize().multiplyScalar(28 * falloff);
-            if (dmg > 0) bot.takeDamage(dmg, false, botCenter, 'torso', blastVel, false);
-        }
-    });
-
-    const playerPos = controls.getObject().position;
-    const playerDist = playerPos.distanceTo(pos);
-    if (playerDist <= GRENADE_RADIUS) {
-        const falloff = 1 - (playerDist / GRENADE_RADIUS);
-        const selfDmg = Math.round(95 * Math.pow(falloff, 1.1));
-        cameraRecoilSpring.shove(new THREE.Vector3(0.4 * falloff, (Math.random() - 0.5) * 0.4 * falloff, 0.3 * falloff));
-        if (selfDmg > 0) damagePlayer(selfDmg, null);
-    }
+function detonateRpg(pos, opts) {
+    opts = opts || {};
+    const u = UTILITIES.rpg;
+    const p = new THREE.Vector3(pos.x, pos.y, pos.z);
+    uxAudioPlay('explosion_rpg', { pos: p });
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnExplosion === 'function') { try { fx.spawnExplosion(p, { kind: 'rpg', radius: u.radius }); } catch (e) {} }
+    try { breakGlassInRadius(p, u.radius); } catch (e) {}
+    pushExplosionRecord('rpg', p, u.radius);
+    applyBlastDamage(p, u.radius, u.damage, u.selfScale, 'RPG', 'rpg', opts.armed !== false);
+    notifyBotsOfThreat(p, u.radius * 1.3);
 }
 
 function detonateSmoke(pos) {
-    playSmokeHissSound();
-    const group = new THREE.Group();
-    const count = 16;
-    const puffs = [];
-    const geo = new THREE.SphereGeometry(1.6, 10, 8);
-
-    for (let i = 0; i < count; i++) {
-        const mat = new THREE.MeshLambertMaterial({
-            color: 0x94a3b8,
-            transparent: true,
-            opacity: 0.72,
-            depthWrite: false
-        });
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(
-            (Math.random() - 0.5) * 3.5,
-            Math.random() * 2.2 + 0.6,
-            (Math.random() - 0.5) * 3.5
-        );
-        group.add(m);
-        puffs.push({ mesh: m, mat, basePos: m.position.clone(), speed: Math.random() * 0.4 + 0.2 });
-    }
-
-    group.position.copy(pos);
-    scene.add(group);
-
+    const u = UTILITIES.smoke;
+    const p = new THREE.Vector3(pos.x, pos.y, pos.z);
+    uxAudioPlay('smoke_pop', { pos: p });
+    const fx = uxAPI();
+    let vol = null;
+    if (fx && typeof fx.spawnSmoke === 'function') { try { vol = fx.spawnSmoke(p, { radius: u.radius, duration: u.duration }); } catch (e) { vol = null; } }
+    if (fx && typeof fx.spawnExtractSmoke === 'function') { try { fx.spawnExtractSmoke(p); } catch (e) {} }
     activeSmokes.push({
-        pos: pos.clone(),
-        radius: 8.0,
-        duration: 18.0,
+        pos: p.clone(),
+        radius: u.radius,
+        duration: u.duration,
+        growTime: u.growTime || 1.2,
         age: 0,
-        group,
-        puffs
+        vol: vol
     });
+}
+
+function createScorchDecal(radius) {
+    try {
+        const geo = new THREE.CircleGeometry(radius * 0.92, 20);
+        const mat = new THREE.MeshBasicMaterial({ color: 0x0b0f14, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        return mesh;
+    } catch (e) { return null; }
 }
 
 function detonateMolotov(pos) {
-    playGlassBreakSound();
-    playFireIgniteSound();
-    breakGlassInRadius(pos, 5.5);
-
-    const group = new THREE.Group();
-    // Scorch ground decal
-    const scorchMat = new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide });
-    const scorch = new THREE.Mesh(new THREE.CircleGeometry(5.2, 18), scorchMat);
-    scorch.rotation.x = -Math.PI / 2;
-    scorch.position.y = 0.02;
-    group.add(scorch);
-
-    // Animated flame meshes
-    const flameGeo = new THREE.ConeGeometry(0.35, 1.1, 8);
-    const flames = [];
-    for (let i = 0; i < 20; i++) {
-        const fMat = new THREE.MeshBasicMaterial({
-            color: (i % 3 === 0) ? 0xfacc15 : ((i % 3 === 1) ? 0xf97316 : 0xef4444),
-            transparent: true,
-            opacity: 0.85
-        });
-        const fMesh = new THREE.Mesh(flameGeo, fMat);
-        const ang = Math.random() * Math.PI * 2;
-        const rad = Math.sqrt(Math.random()) * 4.6;
-        fMesh.position.set(Math.cos(ang) * rad, 0.55, Math.sin(ang) * rad);
-        group.add(fMesh);
-        flames.push({ mesh: fMesh, mat: fMat, phase: Math.random() * Math.PI * 2 });
+    const u = UTILITIES.molotov;
+    const groundY = utilityFloorY(pos.x, pos.z, pos.y) + 0.08;
+    const p = new THREE.Vector3(pos.x, groundY, pos.z);
+    uxAudioPlay('glass_break', { pos: p });
+    uxAudioPlay('fire_ignite', { pos: p });
+    try { breakGlassInRadius(p, u.radius); } catch (e) {}
+    const fx = uxAPI();
+    let vol = null;
+    if (fx && typeof fx.spawnFire === 'function') { try { vol = fx.spawnFire(p, { radius: u.radius, duration: u.duration }); } catch (e) { vol = null; } }
+    const scorch = createScorchDecal(u.radius);
+    if (scorch) {
+        scorch.position.copy(p);
+        scorch.position.y += 0.02;
+        scene.add(scorch);
+        activeWorldProps.push({ kind: 'scorch', mesh: scorch, age: 0, maxAge: u.scorchDuration || 20 });
     }
-
-    const fireLight = new THREE.PointLight(0xf97316, 4.5, 14);
-    fireLight.position.set(0, 1.2, 0);
-    group.add(fireLight);
-
-    group.position.copy(pos);
-    scene.add(group);
-
     activeFires.push({
-        pos: pos.clone(),
-        radius: 5.5,
-        duration: 10.0,
+        pos: p.clone(),
+        radius: u.radius,
+        duration: u.duration,
         age: 0,
-        group,
-        flames,
-        light: fireLight,
-        lastTick: 0
+        vol: vol,
+        lastTick: 0,
+        tickInterval: u.tickInterval || 0.25,
+        dps: u.dps || 26,
+        threatTimer: 0,
+        firstTick: true,
+        playerInside: false
     });
+    notifyBotsOfThreat(p, u.radius * 1.6);
+}
+
+/* Flashbang: blind duration is a function of distance, view angle and LOS. */
+function computeBlindDuration(eyePos, eyeForward, flashPos, radius, maxBlind) {
+    const dist = eyePos.distanceTo(flashPos);
+    if (dist > radius) return 0;
+    if (!hasClearLine(flashPos, eyePos)) return 0;
+    _uV11.copy(flashPos).sub(eyePos).normalize();
+    const dot = eyeForward.dot(_uV11);
+    const distFactor = Math.pow(Math.max(0, 1 - dist / radius), 0.85);
+    const angleFactor = THREE.MathUtils.clamp((dot + 0.15) / 1.15, 0, 1);
+    let blind = maxBlind * distFactor * Math.pow(angleFactor, 1.25);
+    if (dist < 4.5) blind = Math.max(blind, maxBlind * 0.7);
+    return blind;
 }
 
 let playerFlashTimer = 0;
+let playerFlashPeak = 0;
+let tinnitusHandle = null;
+
+function startTinnitus() {
+    if (tinnitusHandle) return;
+    tinnitusHandle = uxAudioLoop('tinnitus', { gain: 0.45 });
+}
+function stopTinnitus(fade) {
+    if (!tinnitusHandle) return;
+    uxHandleStop(tinnitusHandle, fade === undefined ? 0.5 : fade);
+    tinnitusHandle = null;
+}
+
 function detonateFlashbang(pos) {
-    playFlashbangSound();
-    breakGlassInRadius(pos, 16.0);
+    const u = UTILITIES.flashbang;
+    const p = new THREE.Vector3(pos.x, pos.y, pos.z);
+    uxAudioPlay('flashbang', { pos: p });
+    try { breakGlassInRadius(p, u.radius * 0.7); } catch (e) {}
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnFlash === 'function') { try { fx.spawnFlash(p, { radius: u.radius }); } catch (e) {} }
 
-    // Player line of sight & blindness calculation
-    const playerPos = camera.getWorldPosition(new THREE.Vector3());
-    const distToPlayer = playerPos.distanceTo(pos);
-
-    if (distToPlayer <= 26.0) {
-        const toFlash = pos.clone().sub(playerPos).normalize();
-        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-        const dot = forward.dot(toFlash);
-
-        let blindDuration = 0;
-        if (distToPlayer < 4.5) {
-            blindDuration = 4.2; // Full concussive blind point blank
-        } else if (dot > 0.25) {
-            blindDuration = THREE.MathUtils.lerp(1.5, 4.0, (dot - 0.25) / 0.75);
-        } else if (dot > -0.2) {
-            blindDuration = 1.6; // Peripheral flash
-        } else {
-            blindDuration = 0.6; // Turned away
-        }
-
-        playerFlashTimer = Math.max(playerFlashTimer, blindDuration);
-        const flashOverlay = document.getElementById('flashbang-overlay');
-        if (flashOverlay) flashOverlay.style.opacity = '1.0';
+    // --- player ---
+    const camPos = camera.getWorldPosition(_uV1);
+    const camForward = _uV2.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    const blind = computeBlindDuration(camPos, camForward, p, u.radius, u.maxBlind);
+    if (blind > 0.12) {
+        playerFlashTimer = Math.max(playerFlashTimer, blind);
+        playerFlashPeak = Math.max(playerFlashPeak, blind);
+        setOverlayOpacity('flashbang-overlay', 1);
+        startTinnitus();
+        showUtilityToast('FLASHED', 'warn', 900);
     }
 
-    // Bot disorientation
-    bots.forEach(bot => {
-        if (!bot.isRemote && !botsEnabled) return;
-        if (bot.state === 'RAGDOLL') return;
-        const bPos = bot.mesh.position.clone().add(new THREE.Vector3(0, 1.4 * BOT_SCALE, 0));
-        const bDist = bPos.distanceTo(pos);
-        if (bDist <= 26.0) {
-            bot.blindedTimer = Math.max(bot.blindedTimer || 0, 4.2);
-            showDamagePopupText('⚡ BLINDED!', '#38bdf8');
+    // --- bots ---
+    const botEye = _uV3;
+    const botForward = _uV4;
+    const dirToFlash = _uV5;
+    for (let i = 0; i < bots.length; i++) {
+        const bot = bots[i];
+        if (!bot || !bot.mesh) continue;
+        if (!bot.isRemote && !botsEnabled) continue;
+        if (bot.state === 'RAGDOLL') continue;
+        botEye.set(bot.mesh.position.x, bot.mesh.position.y + 1.45 * BOT_SCALE, bot.mesh.position.z);
+        const dist = botEye.distanceTo(p);
+        if (dist > u.radius) continue;
+        const los = hasClearLine(p, botEye);
+        const losFactor = los ? 1.0 : 0.45;
+        botForward.set(Math.sin(bot.mesh.rotation.y), 0, Math.cos(bot.mesh.rotation.y));
+        dirToFlash.copy(p).sub(botEye).normalize();
+        const facingDot = botForward.dot(dirToFlash);
+        const distFactor = Math.pow(Math.max(0, 1 - dist / u.radius), 0.8);
+        const angleFactor = THREE.MathUtils.clamp((facingDot + 0.25) / 1.25, 0, 1);
+        let dur = u.maxBlind * distFactor * (0.35 + 0.65 * angleFactor) * losFactor;
+        if (dist < 5) dur = Math.max(dur, u.maxBlind * 0.85 * losFactor);
+        if (dur > 0.12) {
+            try { if (typeof bot.blind === 'function') bot.blind(dur); } catch (e) {}
         }
-    });
+    }
+
+    // Nearby bots panic from the bang even if not fully blinded.
+    notifyBotsOfThreat(p, u.radius * 1.1);
 }
 
-function useMedkit() {
-    if (health >= maxPlayerHealth) {
-        showDamagePopupText(`HEALTH FULL (${maxPlayerHealth} HP)`, '#10b981');
-        return;
-    }
-    utilityCounts.medkit--;
-    updateUtilityHUD();
-    playMedkitSound();
+/* ------------------------------------------------------------------------- */
+/* Non-throwable utilities                                                   */
+/* ------------------------------------------------------------------------- */
+let healFlashTimer = 0;
+let adrenalineAuraHandle = null;
+let goldenAuraHandle = null;
 
-    health = Math.min(maxPlayerHealth, health + 50);
+function applyMedkit() {
+    if (isDead) return;
+    const u = UTILITIES.medkit;
+    const before = health;
+    health = Math.min(maxPlayerHealth, health + (u.healAmount || 50));
+    const healed = Math.round(health - before);
     updateHealthHUD();
-    showDamagePopupText('+50 HP RESTORED', '#10b981');
-
-    const hFlash = document.getElementById('heal-flash');
-    if (hFlash) {
-        hFlash.style.opacity = '0.35';
-        setTimeout(() => hFlash.style.opacity = '0', 300);
+    if (healed > 0) {
+        healFlashTimer = 0.35;
+        showUtilityToast(`+${healed} HP RESTORED`, 'buff', 1400);
+        const fx = uxAPI();
+        if (fx && typeof fx.spawnHealBurst === 'function') {
+            try {
+                _uV1.copy(controls.getObject().position);
+                _uV1.y += 1.0;
+                fx.spawnHealBurst(_uV1);
+            } catch (e) {}
+        }
+        uxAudioPlay('medkit', { gain: 1 });
+    } else {
+        showUtilityToast('HEALTH FULL', 'info', 1200);
     }
 }
 
-function useAdrenalineSyringe() {
-    utilityCounts.syringe--;
-    updateUtilityHUD();
-    playAdrenalineSound();
-
-    adrenalineTimer = 12.0;
-    showDamagePopupText('⚡ ADRENALINE RUSH (12s)', '#06b6d4');
-
-    const buffEl = document.getElementById('buff-adrenaline');
-    if (buffEl) buffEl.classList.remove('hidden');
-
-    const adrOverlay = document.getElementById('adrenaline-overlay');
-    if (adrOverlay) adrOverlay.style.opacity = '0.45';
+function applyAdrenaline() {
+    if (isDead) return;
+    const u = UTILITIES.syringe;
+    adrenalineTimer = u.duration || 12;
+    updateBuffHUD();
+    showUtilityToast('ADRENALINE RUSH - 12s', 'buff', 1600);
+    uxAudioPlay('syringe', { gain: 1 });
+    if (!adrenalineAuraHandle) {
+        const fx = uxAPI();
+        if (fx && typeof fx.spawnAdrenalineAura === 'function') {
+            try { adrenalineAuraHandle = fx.spawnAdrenalineAura(controls.getObject()) || null; } catch (e) { adrenalineAuraHandle = null; }
+        }
+    }
 }
 
-function useGoldenApple() {
-    utilityCounts.golden_apple--;
-    updateUtilityHUD();
-    playGoldenAppleSound();
-
-    maxPlayerHealth = 135;
-    goldenAppleTimer = 35.0;
+function applyGoldenApple() {
+    if (isDead) return;
+    const u = UTILITIES.golden_apple;
+    maxPlayerHealth = u.maxHpCap || 135;
+    goldenAppleTimer = u.duration || 35;
     goldenAppleRegenActive = true;
-
-    // Temporarily grants more HP up to 135 cap
-    health = Math.min(135, health + 35);
+    health = Math.min(maxPlayerHealth, health + (u.overhealAmount || 35));
     updateHealthHUD();
-    showDamagePopupText('🍏 GOLDEN APPLE: MAX 135 HP', '#facc15');
-
-    const buffEl = document.getElementById('buff-golden-apple');
-    if (buffEl) buffEl.classList.remove('hidden');
-
-    const gOverlay = document.getElementById('golden-apple-overlay');
-    if (gOverlay) gOverlay.style.opacity = '0.45';
+    updateBuffHUD();
+    showUtilityToast('GOLDEN APPLE - MAX 135 HP', 'buff', 1800);
+    uxAudioPlay('golden_apple', { gain: 1 });
+    uxHandleStop(goldenAuraHandle, 0.3);
+    goldenAuraHandle = null;
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnGoldenAura === 'function') {
+        try { goldenAuraHandle = fx.spawnGoldenAura(controls.getObject()) || null; } catch (e) { goldenAuraHandle = null; }
+    }
 }
 
-function useAmmoBox() {
-    utilityCounts.ammobox--;
-    updateUtilityHUD();
-    playAmmoBoxSound();
+const ammoRefillQueue = [];
 
-    // Refill primary, secondary and active clip to max
-    if (currentWeapon && currentWeapon.type !== 'MELEE') {
-        ammoClip = getMaxClip();
-        ammoReserve = currentWeapon.reserve;
+function refillGunSlot(slotName) {
+    const slot = spawnedSlots[slotName];
+    if (!slot) return false;
+    const w = WEAPONS[slot.key];
+    if (!w) return false;
+    const maxClip = getMaxClipFor(slot.key) + (w.canChamberRound ? 1 : 0);
+    slot.clip = maxClip;
+    slot.reserve = w.reserve;
+    if (activeSlot === slotName && currentWeaponKey === slot.key) {
+        ammoClip = maxClip;
+        ammoReserve = w.reserve;
+        updateAmmoHUD();
     }
-    if (spawnedSlots.primary) {
-        spawnedSlots.primary.clip = getMaxClipFor(spawnedSlots.primary.key);
-        spawnedSlots.primary.reserve = WEAPONS[spawnedSlots.primary.key]?.reserve || 120;
+    const ammoBoxEl = hudEl('ammo-display-box');
+    if (ammoBoxEl) {
+        ammoBoxEl.classList.add('ammo-replenish');
+        setTimeout(() => { try { ammoBoxEl.classList.remove('ammo-replenish'); } catch (e) {} }, 220);
     }
-    if (spawnedSlots.secondary) {
-        spawnedSlots.secondary.clip = getMaxClipFor(spawnedSlots.secondary.key);
-        spawnedSlots.secondary.reserve = WEAPONS[spawnedSlots.secondary.key]?.reserve || 60;
-    }
-    updateAmmoHUD();
-    showDamagePopupText('ALL AMMUNITION RESUPPLIED', '#38bdf8');
-
-    // Spawn 3D world ammo box at player position
-    const boxMesh = createAmmoBoxMesh();
-    boxMesh.position.copy(controls.getObject().position);
-    boxMesh.position.y += 0.12;
-    scene.add(boxMesh);
-    activeWorldProps.push({ mesh: boxMesh, age: 0, maxAge: 25.0 });
+    uxAudioPlay('ammo_refill', { gain: 0.9 });
+    return true;
 }
 
-function fireRpgRocket() {
-    utilityCounts.rpg--;
-    updateUtilityHUD();
-    playRpgLaunchSound();
-
-    cameraRecoilSpring.shove(new THREE.Vector3(0.5, (Math.random() - 0.5) * 0.25, 0.45));
-    recoilRotSpring.shove(new THREE.Vector3(-1.2, 0.3, -0.5));
-    recoilPosSpring.shove(new THREE.Vector3(0, -0.35, 0.45));
-
-    const rocketMesh = createRpgMesh();
-    const startPos = new THREE.Vector3();
-    camera.getWorldPosition(startPos);
-
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-    startPos.addScaledVector(forward, 0.75).addScaledVector(right, 0.22);
-    startPos.y -= 0.12;
-    rocketMesh.position.copy(startPos);
-    rocketMesh.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion()));
-    scene.add(rocketMesh);
-
-    const rocketVel = forward.clone().multiplyScalar(48.0);
-    activeRockets.push({
-        mesh: rocketMesh,
-        vel: rocketVel,
-        age: 0,
-        smokeTimer: 0
-    });
-}
-
-function detonateRpg(pos) {
-    playRpgExplosionSound();
-    breakGlassInRadius(pos, 18.0);
-
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.98 });
-    const core = new THREE.Mesh(new THREE.SphereGeometry(1.2, 16, 14), coreMat);
-    core.position.copy(pos);
-    scene.add(core);
-
-    const waveMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, wireframe: true });
-    const wave = new THREE.Mesh(new THREE.SphereGeometry(2.0, 16, 12), waveMat);
-    wave.position.copy(pos);
-    scene.add(wave);
-
-    const flashLight = new THREE.PointLight(0xf97316, 14, 35);
-    flashLight.position.copy(pos).add(new THREE.Vector3(0, 0.8, 0));
-    scene.add(flashLight);
-
-    const sparks = [];
-    const sparkGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
-    for (let i = 0; i < 32; i++) {
-        const sMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfbbf24 : 0xef4444, transparent: true, opacity: 1 });
-        const sMesh = new THREE.Mesh(sparkGeo, sMat);
-        sMesh.position.copy(pos);
-        const sVel = new THREE.Vector3((Math.random() - 0.5) * 32, Math.random() * 20 + 4, (Math.random() - 0.5) * 32);
-        scene.add(sMesh);
-        sparks.push({ mesh: sMesh, mat: sMat, vel: sVel });
-    }
-
-    activeExplosions.push({ core, coreMat, wave, waveMat, flashLight, sparks, age: 0, duration: 0.75 });
-
-    // Bot devastating damage
-    bots.forEach(bot => {
-        if (!bot.isRemote && !botsEnabled) return;
-        if (bot.state === 'RAGDOLL') return;
-        const botCenter = bot.mesh.position.clone().add(new THREE.Vector3(0, 0.9 * BOT_SCALE, 0));
-        const dist = botCenter.distanceTo(pos);
-        if (dist <= 18.0) {
-            const falloff = 1 - (dist / 18.0);
-            const dmg = Math.round(220 * Math.pow(falloff, 0.72));
-            const blastVel = botCenter.clone().sub(pos).normalize().multiplyScalar(45 * falloff);
-            if (dmg > 0) bot.takeDamage(dmg, false, botCenter, 'torso', blastVel, false);
-        }
-    });
-
-    // Player self-damage & screen shake
+function beginAmmoRefill() {
+    const u = UTILITIES.ammobox;
+    uxAudioPlay('ammo_box', { gain: 1 });
     const playerPos = controls.getObject().position;
-    const playerDist = playerPos.distanceTo(pos);
-    if (playerDist <= 18.0) {
-        const falloff = 1 - (playerDist / 18.0);
-        const selfDmg = Math.round(110 * Math.pow(falloff, 1.0));
-        cameraRecoilSpring.shove(new THREE.Vector3(0.85 * falloff, (Math.random() - 0.5) * 0.5 * falloff, 0.7 * falloff));
-        if (selfDmg > 0) damagePlayer(selfDmg, null);
-    }
+    const forward = _uV1.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    forward.y = 0;
+    if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+    forward.normalize();
+    const cratePos = _uV2.set(playerPos.x + forward.x * 1.35, 0, playerPos.z + forward.z * 1.35);
+    cratePos.y = utilityFloorY(cratePos.x, cratePos.z, playerPos.y) + 0.16;
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnAmmoCrate === 'function') { try { fx.spawnAmmoCrate(cratePos.clone()); } catch (e) {} }
+    activeWorldProps.push({ kind: 'ammo_crate', mesh: null, age: 0, maxAge: u.propDuration || 25 });
+    ammoRefillQueue.length = 0;
+    ammoRefillQueue.push({ delay: 0.12, slot: 'primary' });
+    ammoRefillQueue.push({ delay: 0.12 + (u.stagger || 0.5), slot: 'secondary' });
+    showUtilityToast('AMMO CRATE DEPLOYED', 'buff', 1400);
 }
 
-/* --- Main Utilities Update Loop --- */
-function updateUtilities(delta) {
-    const grRay = new THREE.Raycaster();
+function launchRpgRocket() {
+    const u = UTILITIES.rpg;
+    if (isDead) return;
+    const camPos = camera.getWorldPosition(_uV1);
+    const forward = _uV2.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    const right = _uV3.set(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(_uQuat));
 
-    // 1. Update active throwables (grenades, smokes, molotovs, flashbangs)
-    for (let i = activeGrenades.length - 1; i >= 0; i--) {
-        const g = activeGrenades[i];
-        g.age += delta;
-        if (g.age >= g.fuse) {
-            const detPos = g.mesh.position.clone();
-            scene.remove(g.mesh);
-            activeGrenades.splice(i, 1);
-            if (g.id === 'smoke') detonateSmoke(detPos);
-            else if (g.id === 'molotov') detonateMolotov(detPos);
-            else if (g.id === 'flashbang') detonateFlashbang(detPos);
-            else detonateGrenade(detPos);
-            continue;
-        }
-
-        g.vel.y -= 9.8 * 2.2 * delta;
-        const step = g.vel.clone().multiplyScalar(delta);
-        const stepLen = step.length();
-        if (stepLen > 0.0001) {
-            grRay.set(g.mesh.position, step.clone().normalize());
-            grRay.far = stepLen + 0.14;
-            const hits = grRay.intersectObjects(collidableObjects, false);
-            if (hits.length > 0 && hits[0].face) {
-                if (g.id === 'molotov') {
-                    // Molotov detonates on surface contact
-                    const detPos = hits[0].point.clone();
-                    scene.remove(g.mesh);
-                    activeGrenades.splice(i, 1);
-                    detonateMolotov(detPos);
-                    continue;
-                }
-                const normal = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld).normalize();
-                g.vel.reflect(normal).multiplyScalar(0.52);
-                g.mesh.position.copy(hits[0].point).addScaledVector(normal, 0.15);
-            } else {
-                g.mesh.position.add(step);
-            }
-        }
-
-        if (g.mesh.position.y <= 0.14) {
-            if (g.id === 'molotov') {
-                const detPos = g.mesh.position.clone();
-                scene.remove(g.mesh);
-                activeGrenades.splice(i, 1);
-                detonateMolotov(detPos);
-                continue;
-            }
-            g.mesh.position.y = 0.14;
-            if (Math.abs(g.vel.y) > 1.5) {
-                g.vel.y = -g.vel.y * 0.45;
-                g.vel.x *= 0.72;
-                g.vel.z *= 0.72;
-            } else {
-                g.vel.y = 0;
-                g.vel.x *= Math.max(0, 1 - 6 * delta);
-                g.vel.z *= Math.max(0, 1 - 6 * delta);
-                g.spin.multiplyScalar(0.85);
-            }
-        }
-
-        g.mesh.rotation.x += g.spin.x * delta;
-        g.mesh.rotation.y += g.spin.y * delta;
-        g.mesh.rotation.z += g.spin.z * delta;
+    // Backblast: dust/impact puff behind the shooter + launch audio + recoil.
+    const backPos = new THREE.Vector3(camPos.x - forward.x * 1.0, camPos.y - 0.35, camPos.z - forward.z * 1.0);
+    const fx = uxAPI();
+    if (fx && typeof fx.spawnImpactPuff === 'function') {
+        try { fx.spawnImpactPuff(backPos, new THREE.Vector3(-forward.x, 0.15, -forward.z), { surface: 'concrete', speed: 7 }); } catch (e) {}
     }
+    if (fx && typeof fx.spawnExtractSmoke === 'function') { try { fx.spawnExtractSmoke(backPos); } catch (e) {} }
+    uxAudioPlay('rpg_launch', { pos: camPos, gain: 1 });
 
-    // 2. Update active RPG rockets
-    const rpgRay = new THREE.Raycaster();
+    cameraRecoilSpring.shove(new THREE.Vector3(0.55, (Math.random() - 0.5) * 0.3, 0.5));
+    recoilRotSpring.shove(new THREE.Vector3(-1.25, 0.3, -0.55));
+    recoilPosSpring.shove(new THREE.Vector3(0, -0.32, 0.42));
+    applyBlastShake(backPos, 0.5, 'frag');
+
+    const mesh = buildUtilityMesh('rpg');
+    const startPos = new THREE.Vector3(camPos.x + forward.x * 0.85 + right.x * 0.2, camPos.y - 0.14 + forward.y * 0.85, camPos.z + forward.z * 0.85 + right.z * 0.2);
+    if (mesh) {
+        mesh.position.copy(startPos);
+        _uV4.copy(startPos).add(forward);
+        mesh.lookAt(_uV4);
+        scene.add(mesh);
+    }
+    const rocket = {
+        mesh: mesh,
+        vel: forward.clone().multiplyScalar(u.velocity || 42),
+        age: 0,
+        traveled: 0,
+        gravity: u.gravity || 2.5,
+        threatTimer: 0.1,
+        trail: null,
+        flight: null
+    };
+    if (mesh) {
+        if (fx && typeof fx.spawnRocketTrail === 'function') {
+            try { rocket.trail = fx.spawnRocketTrail(mesh) || null; } catch (e) { rocket.trail = null; }
+        }
+        rocket.flight = uxAudioLoop('rocket_flight', { pos: startPos, gain: 0.8 });
+    }
+    activeRockets.push(rocket);
+    notifyBotsOfThreat(startPos, u.radius * 1.1);
+}
+
+function removeRocketAt(index, detPos, armed) {
+    const r = activeRockets[index];
+    if (!r) return;
+    uxHandleStop(r.trail, 0.2);
+    uxHandleStop(r.flight, 0.15);
+    if (r.mesh) uxDisposeObject(r.mesh);
+    activeRockets.splice(index, 1);
+    detonateRpg(detPos, { armed: armed !== false });
+}
+
+function updateRockets(dt) {
     for (let i = activeRockets.length - 1; i >= 0; i--) {
         const r = activeRockets[i];
-        r.age += delta;
-        r.vel.y -= 2.2 * delta; // slight ballistic drop
-        const step = r.vel.clone().multiplyScalar(delta);
-        const stepLen = step.length();
+        if (!r || !r.mesh) { activeRockets.splice(i, 1); continue; }
+        r.age += dt;
+        r.vel.y -= (r.gravity || 2.5) * dt;
+        const speed = r.vel.length();
+        if (speed < 0.01) { removeRocketAt(i, r.mesh.position.clone(), false); continue; }
 
-        // Check collision with world
-        rpgRay.set(r.mesh.position, step.clone().normalize());
-        rpgRay.far = stepLen + 0.25;
-        const hits = rpgRay.intersectObjects(collidableObjects, false);
+        _uV1.copy(r.vel).multiplyScalar(dt);
+        const stepLen = _uV1.length();
+        _uV2.copy(_uV1).divideScalar(stepLen);
 
-        // Check collision with bots
-        let botHitPoint = null;
-        for (let b = 0; b < bots.length; b++) {
-            const bot = bots[b];
-            if (bot.state === 'RAGDOLL') continue;
-            const bCenter = bot.mesh.position.clone().add(new THREE.Vector3(0, 0.9 * BOT_SCALE, 0));
-            if (r.mesh.position.distanceTo(bCenter) < 1.2) {
-                botHitPoint = r.mesh.position.clone();
-                break;
+        // World / ground sweep.
+        utilRay.set(r.mesh.position, _uV2);
+        utilRay.near = 0;
+        utilRay.far = stepLen + 0.35;
+        const hits = utilRay.intersectObjects(collidableObjects, false);
+        let detPos = null;
+        for (let h = 0; h < hits.length; h++) {
+            if (hits[h].face) { detPos = hits[h].point.clone(); break; }
+        }
+
+        // Bot sweep: 3 vertical spheres per bot approximate the body capsule.
+        if (!detPos) {
+            for (let b = 0; b < bots.length; b++) {
+                const bot = bots[b];
+                if (!bot || !bot.mesh) continue;
+                if (!bot.isRemote && !botsEnabled) continue;
+                if (bot.state === 'RAGDOLL') continue;
+                const bx = bot.mesh.position.x, by = bot.mesh.position.y, bz = bot.mesh.position.z;
+                for (let s = 0; s < 3; s++) {
+                    _uV3.set(bx, by + (0.55 + s * 0.5) * BOT_SCALE, bz);
+                    const t = THREE.MathUtils.clamp(_uV4.copy(_uV3).sub(r.mesh.position).dot(_uV2), 0, stepLen);
+                    _uV5.copy(r.mesh.position).addScaledVector(_uV2, t);
+                    if (_uV5.distanceToSquared(_uV3) < 1.44) { detPos = _uV5.clone(); break; }
+                }
+                if (detPos) break;
             }
         }
 
-        if (hits.length > 0 || botHitPoint || r.mesh.position.y <= 0.1 || r.age > 6.0) {
-            const detPos = (hits.length > 0) ? hits[0].point.clone() : (botHitPoint || r.mesh.position.clone());
-            scene.remove(r.mesh);
-            activeRockets.splice(i, 1);
-            detonateRpg(detPos);
-            continue;
+        // Ground guard.
+        if (!detPos) {
+            const floor = utilityFloorY(r.mesh.position.x, r.mesh.position.z, r.mesh.position.y) + 0.15;
+            if (r.mesh.position.y + _uV1.y <= floor) {
+                detPos = _uV6.copy(r.mesh.position).addScaledVector(_uV2, stepLen);
+                detPos.y = floor;
+                detPos = detPos.clone();
+            }
         }
 
-        r.mesh.position.add(step);
-    }
+        if (!detPos) {
+            r.mesh.position.addScaledVector(_uV1, 1);
+            _uV6.copy(r.mesh.position).add(r.vel);
+            r.mesh.lookAt(_uV6);
+            r.traveled += stepLen;
+            r.threatTimer -= dt;
+            if (r.threatTimer <= 0) {
+                r.threatTimer = 0.2;
+                notifyBotsOfThreat(r.mesh.position, UTILITIES.rpg.radius * 1.1);
+            }
+            if (r.traveled > 450 || r.age > 6) detPos = r.mesh.position.clone();
+        }
 
-    // 3. Update explosions
+        if (detPos) {
+            const armed = r.traveled >= (UTILITIES.rpg.armDistance || 3.0);
+            removeRocketAt(i, detPos, armed);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Per-frame simulation (called once from animate via updateGrenades)         */
+/* ------------------------------------------------------------------------- */
+let _utilityTestSimUntil = 0;
+function utilitiesPaused() {
+    if (isDead) return true;
+    if (performance.now() < _utilityTestSimUntil) return false;
+    return !controls.isLocked;
+}
+
+function updateExplosionRecords(dt) {
     for (let i = activeExplosions.length - 1; i >= 0; i--) {
         const ex = activeExplosions[i];
-        ex.age += delta;
-        const t = Math.min(1, ex.age / ex.duration);
-        ex.core.scale.setScalar(1 + t * 8);
-        ex.coreMat.opacity = (1 - t) * 0.9;
-        ex.wave.scale.setScalar(1 + t * GRENADE_RADIUS);
-        ex.waveMat.opacity = (1 - t) * 0.65;
-        ex.flashLight.intensity = (1 - t) * 6;
-        ex.sparks.forEach(s => {
-            s.vel.y -= 9.8 * 2 * delta;
-            s.mesh.position.addScaledVector(s.vel, delta);
-            s.mat.opacity = 1 - t;
-        });
-
-        if (t >= 1) {
-            scene.remove(ex.core, ex.wave, ex.flashLight);
-            ex.sparks.forEach(s => scene.remove(s.mesh));
-            activeExplosions.splice(i, 1);
-        }
+        ex.age += dt;
+        if (ex.age >= ex.duration) activeExplosions.splice(i, 1);
     }
+}
 
-    // 4. Update smoke screens
-    let inSmoke = false;
-    const playerCamPos = camera.getWorldPosition(new THREE.Vector3());
+function updateSmokeVolumes(dt) {
     for (let i = activeSmokes.length - 1; i >= 0; i--) {
         const sm = activeSmokes[i];
-        sm.age += delta;
-        const t = sm.age / sm.duration;
-
-        // Billow animation
-        sm.puffs.forEach(p => {
-            p.mesh.rotation.y += p.speed * delta;
-            p.mesh.scale.setScalar(Math.min(1.0, sm.age * 0.8) * (1 - Math.max(0, (t - 0.75) / 0.25)));
-        });
-
-        if (playerCamPos.distanceTo(sm.pos) < sm.radius * 0.75) {
-            inSmoke = true;
-        }
-
-        if (t >= 1) {
-            scene.remove(sm.group);
+        sm.age += dt;
+        if (sm.vol && typeof sm.vol.opacity === 'number') sm.opacity = sm.vol.opacity;
+        if (sm.age >= sm.duration) {
+            if (sm.vol) { try { sm.vol.dispose(); } catch (e) {} }
+            sm.vol = null;
             activeSmokes.splice(i, 1);
         }
     }
-    const smokeOverlay = document.getElementById('smoke-overlay');
-    if (smokeOverlay) smokeOverlay.style.opacity = inSmoke ? '0.86' : '0';
+}
 
-    // 5. Update molotov fires
-    let inFire = false;
+function updateFireVolumes(dt) {
     for (let i = activeFires.length - 1; i >= 0; i--) {
         const f = activeFires[i];
-        f.age += delta;
-        f.lastTick += delta;
-        const t = f.age / f.duration;
+        f.age += dt;
+        f.lastTick += dt;
+        const tickRate = f.tickInterval || 0.25;
+        if (f.lastTick >= tickRate) {
+            f.lastTick = Math.max(0, f.lastTick - tickRate);
+            const tickDmg = (f.dps || 26) * tickRate;
+            // First ignition tick is a MOLOTOV kill; sustained burn ticks are FIRE.
+            const tickKillLabel = f.firstTick ? 'MOLOTOV' : 'FIRE';
+            f.firstTick = false;
+            const camPos = camera.getWorldPosition(_uV8);
+            const pdx = camPos.x - f.pos.x;
+            const pdz = camPos.z - f.pos.z;
+            f.playerInside = (pdx * pdx + pdz * pdz) <= f.radius * f.radius && Math.abs(camPos.y - f.pos.y) < 2.5;
+            if (f.playerInside) damagePlayer(tickDmg, null);
 
-        // Animate flames
-        f.flames.forEach(fl => {
-            fl.phase += delta * 9;
-            fl.mesh.scale.y = 0.8 + Math.sin(fl.phase) * 0.45;
-            fl.mat.opacity = (1 - Math.max(0, (t - 0.8) / 0.2)) * 0.85;
-        });
-        f.light.intensity = (3.5 + Math.random() * 2.0) * (1 - Math.max(0, (t - 0.8) / 0.2));
-
-        // Damage ticks every 0.25s
-        if (f.lastTick >= 0.25) {
-            f.lastTick = 0;
-            const pDist = new THREE.Vector2(playerCamPos.x - f.pos.x, playerCamPos.z - f.pos.z).length();
-            if (pDist <= f.radius && Math.abs(playerCamPos.y - f.pos.y) < 2.5) {
-                inFire = true;
-                damagePlayer(5, null);
-            }
-
-            // Damage bots in fire
-            bots.forEach(bot => {
-                if (!bot.isRemote && !botsEnabled) return;
-                if (bot.state === 'RAGDOLL') return;
-                const bPos = bot.mesh.position;
-                const bDist = new THREE.Vector2(bPos.x - f.pos.x, bPos.z - f.pos.z).length();
-                if (bDist <= f.radius && Math.abs(bPos.y - f.pos.y) < 2.5) {
-                    bot.takeDamage(7, false, bPos.clone().add(new THREE.Vector3(0, 0.9, 0)), 'torso', new THREE.Vector3(0, 2, 0), false);
+            for (let b = 0; b < bots.length; b++) {
+                const bot = bots[b];
+                if (!bot || !bot.mesh) continue;
+                if (!bot.isRemote && !botsEnabled) continue;
+                if (bot.state === 'RAGDOLL') continue;
+                const bdx = bot.mesh.position.x - f.pos.x;
+                const bdz = bot.mesh.position.z - f.pos.z;
+                if (bdx * bdx + bdz * bdz <= f.radius * f.radius && Math.abs(bot.mesh.position.y - f.pos.y) < 2.5) {
+                    _uV7.set(bot.mesh.position.x, bot.mesh.position.y + 1.0 * BOT_SCALE, bot.mesh.position.z);
+                    _uV9.set(0, 2.5, 0);
+                    bot.takeDamage(tickDmg, false, _uV7, 'torso', _uV9, false, tickKillLabel);
+                    try { if (typeof bot.onExplosiveThreat === 'function') bot.onExplosiveThreat(f.pos); } catch (e) {}
                 }
-            });
+            }
         }
-
-        if (t >= 1) {
-            scene.remove(f.group);
+        f.threatTimer = (f.threatTimer || 0) - dt;
+        if (f.threatTimer <= 0) {
+            f.threatTimer = 0.6;
+            notifyBotsOfThreat(f.pos, f.radius * 1.6);
+        }
+        if (f.age >= f.duration) {
+            if (f.vol) { try { f.vol.dispose(); } catch (e) {} }
+            f.vol = null;
             activeFires.splice(i, 1);
         }
     }
-    const fireOverlay = document.getElementById('fire-overlay');
-    if (fireOverlay) fireOverlay.style.opacity = inFire ? '0.75' : '0';
+}
 
-    // 6. Update flashbang blindness
-    if (playerFlashTimer > 0) {
-        playerFlashTimer = Math.max(0, playerFlashTimer - delta);
-        const fbOverlay = document.getElementById('flashbang-overlay');
-        if (fbOverlay) {
-            fbOverlay.style.opacity = Math.min(1, playerFlashTimer / 3.0).toFixed(3);
-        }
+function updateFlashTimer(dt) {
+    if (playerFlashTimer <= 0) return;
+    playerFlashTimer = Math.max(0, playerFlashTimer - dt);
+    if (playerFlashTimer <= 0) stopTinnitus(0.5);
+}
+
+function updateAdrenalineTimer(dt) {
+    if (adrenalineTimer <= 0) return;
+    adrenalineTimer = Math.max(0, adrenalineTimer - dt);
+    if (adrenalineTimer <= 0) {
+        adrenalineTimer = 0;
+        uxHandleStop(adrenalineAuraHandle, 0.3);
+        adrenalineAuraHandle = null;
+        showUtilityToast('ADRENALINE FADED', 'info', 1200);
     }
+}
 
-    // 7. Update Adrenaline Syringe buff
-    if (adrenalineTimer > 0) {
-        adrenalineTimer = Math.max(0, adrenalineTimer - delta);
-        const aTimerEl = document.getElementById('buff-adrenaline-timer');
-        if (aTimerEl) aTimerEl.innerText = `${adrenalineTimer.toFixed(1)}s`;
-
-        const adrOverlay = document.getElementById('adrenaline-overlay');
-        if (adrOverlay) adrOverlay.style.opacity = (Math.min(0.45, (adrenalineTimer / 12.0) * 0.45 + 0.1)).toFixed(3);
-
-        if (adrenalineTimer <= 0) {
-            const buffEl = document.getElementById('buff-adrenaline');
-            if (buffEl) buffEl.classList.add('hidden');
-            if (adrOverlay) adrOverlay.style.opacity = '0';
-        }
-    }
-
-    // 8. Update Golden Apple buff & slow regen to 80%
+function updateGoldenAppleTimer(dt) {
     if (goldenAppleTimer > 0) {
-        goldenAppleTimer = Math.max(0, goldenAppleTimer - delta);
-
-        // Slowly regenerate health to 80% (80 HP)
-        if (goldenAppleRegenActive && health < 80) {
-            health = Math.min(80, health + 5.0 * delta);
+        goldenAppleTimer = Math.max(0, goldenAppleTimer - dt);
+        if (goldenAppleRegenActive && health < (UTILITIES.golden_apple.regenThreshold || 80)) {
+            health = Math.min(UTILITIES.golden_apple.regenThreshold || 80, health + (UTILITIES.golden_apple.regenRate || 6) * dt);
             updateHealthHUD();
         }
-
-        const gappleVal = document.getElementById('buff-gapple-val');
-        if (gappleVal) gappleVal.innerText = `${Math.round(health)} HP (CAP 135)`;
-
         if (goldenAppleTimer <= 0) {
-            const buffEl = document.getElementById('buff-golden-apple');
-            if (buffEl) buffEl.classList.add('hidden');
-            const gOverlay = document.getElementById('golden-apple-overlay');
-            if (gOverlay) gOverlay.style.opacity = '0';
             goldenAppleRegenActive = false;
+            uxHandleStop(goldenAuraHandle, 0.4);
+            goldenAuraHandle = null;
+            showUtilityToast('GOLDEN APPLE EXPIRED', 'warn', 1400);
         }
-    } else if (health > 100) {
-        // Slowly decay overheal back to 100 once golden apple timer has expired
-        health = Math.max(100, health - 6.0 * delta);
+    }
+    // Overheal always decays back to 100 and the cap never sticks above 100.
+    if (goldenAppleTimer <= 0 && maxPlayerHealth > 100) {
+        if (health > 100) health = Math.max(100, health - (UTILITIES.golden_apple.decayRate || 6) * dt);
+        if (health <= 100) health = Math.min(health, 100);
         if (health <= 100) maxPlayerHealth = 100;
         updateHealthHUD();
     }
+}
 
-    // 9. Update active world props (ammo boxes)
+function updateWorldProps(dt) {
     for (let i = activeWorldProps.length - 1; i >= 0; i--) {
         const wp = activeWorldProps[i];
-        wp.age += delta;
+        wp.age += dt;
+        if (wp.mesh && wp.kind === 'scorch' && wp.mesh.material) {
+            const fade = Math.min(1, Math.max(0, (wp.maxAge - wp.age) / 4));
+            wp.mesh.material.opacity = 0.55 * fade;
+        }
         if (wp.age >= wp.maxAge) {
-            scene.remove(wp.mesh);
+            if (wp.mesh) uxDisposeObject(wp.mesh);
             activeWorldProps.splice(i, 1);
         }
+    }
+}
+
+function updateAmmoRefills(dt) {
+    for (let i = ammoRefillQueue.length - 1; i >= 0; i--) {
+        const task = ammoRefillQueue[i];
+        task.delay -= dt;
+        if (task.delay <= 0) {
+            ammoRefillQueue.splice(i, 1);
+            refillGunSlot(task.slot);
+        }
+    }
+}
+
+function updateUtilityOverlays(dt) {
+    // Flashbang white-out ramp down.
+    if (playerFlashTimer > 0 && playerFlashPeak > 0.01) {
+        const k = Math.min(1, playerFlashTimer / playerFlashPeak);
+        setOverlayOpacity('flashbang-overlay', Math.pow(k, 0.7));
+    } else {
+        setOverlayOpacity('flashbang-overlay', 0);
+    }
+
+    // Smoke fog when the player stands inside a cloud.
+    let smokeAlpha = 0;
+    if (activeSmokes.length) {
+        const camPos = camera.getWorldPosition(_uV8);
+        for (let i = 0; i < activeSmokes.length; i++) {
+            const s = activeSmokes[i];
+            const grow = s.growTime > 0 ? Math.min(1, s.age / s.growTime) : 1;
+            const r = s.radius * grow;
+            if (r > 0.2 && camPos.distanceTo(s.pos) < r * 0.85) { smokeAlpha = 0.86; break; }
+        }
+    }
+    setOverlayOpacity('smoke-overlay', smokeAlpha);
+
+    // Fire proximity.
+    let fireAlpha = 0;
+    if (activeFires.length) {
+        const camPos = camera.getWorldPosition(_uV8);
+        for (let i = 0; i < activeFires.length; i++) {
+            const f = activeFires[i];
+            const dx = camPos.x - f.pos.x;
+            const dz = camPos.z - f.pos.z;
+            const d = Math.sqrt(dx * dx + dz * dz);
+            if (d < f.radius * 1.2 && Math.abs(camPos.y - f.pos.y) < 2.8) {
+                fireAlpha = Math.max(fireAlpha, 0.18 + 0.72 * (1 - d / (f.radius * 1.2)));
+            }
+        }
+    }
+    setOverlayOpacity('fire-overlay', Math.min(0.82, fireAlpha));
+
+    // Adrenaline cyan pulse.
+    let adrAlpha = 0;
+    if (adrenalineTimer > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+        adrAlpha = 0.20 + 0.14 * pulse;
+        if (adrenalineTimer < 1.2) adrAlpha *= Math.max(0, adrenalineTimer / 1.2);
+    }
+    setOverlayOpacity('adrenaline-overlay', adrAlpha);
+
+    // Golden apple gold shimmer.
+    let goldAlpha = 0;
+    if (goldenAppleTimer > 0) {
+        goldAlpha = 0.26 + 0.08 * Math.sin(performance.now() * 0.004);
+        if (goldenAppleTimer < 1.5) goldAlpha *= Math.max(0, goldenAppleTimer / 1.5);
+    }
+    setOverlayOpacity('golden-apple-overlay', goldAlpha);
+
+    // Heal flash.
+    if (healFlashTimer > 0) {
+        healFlashTimer = Math.max(0, healFlashTimer - dt);
+        setOverlayOpacity('heal-flash', Math.min(0.35, healFlashTimer * 1.3));
+    } else {
+        setOverlayOpacity('heal-flash', 0);
+    }
+}
+
+let _utilityHudAccum = 0;
+/* Ambient loops are shared so the audio budget stays at <= 3 utility loops. */
+let smokeHissHandle = null;
+let fireCrackleHandle = null;
+function syncAmbientUtilityLoops() {
+    if (activeSmokes.length > 0) {
+        if (!smokeHissHandle) smokeHissHandle = uxAudioLoop('smoke_hiss', { gain: 0.5 });
+    } else if (smokeHissHandle) {
+        uxHandleStop(smokeHissHandle, 0.5);
+        smokeHissHandle = null;
+    }
+    if (activeFires.length > 0) {
+        if (!fireCrackleHandle) fireCrackleHandle = uxAudioLoop('fire_crackle', { gain: 0.6 });
+    } else if (fireCrackleHandle) {
+        uxHandleStop(fireCrackleHandle, 0.5);
+        fireCrackleHandle = null;
+    }
+}
+function updateUtilities(delta) {
+    const u = uxAPI();
+    const paused = utilitiesPaused();
+    const dt = paused ? 0 : Math.max(0, Math.min(delta, 0.1));
+
+    // UX advances once per frame; passing 0 freezes effects while paused.
+    if (u && typeof u.update === 'function') { try { u.update(dt); } catch (e) {} }
+
+    // FX-accumulated screen-shake impulse (explosions etc. from UX).
+    if (u && typeof u.consumeShake === 'function') {
+        let shake = 0;
+        try { shake = u.consumeShake() || 0; } catch (e) { shake = 0; }
+        if (shake > 0.0005) {
+            cameraRecoilSpring.shove(new THREE.Vector3(
+                (Math.random() - 0.5) * shake,
+                (Math.random() - 0.5) * shake * 0.6,
+                (Math.random() - 0.5) * shake * 0.4
+            ));
+        }
+    }
+
+    updateUtilityViewmodel(dt);
+    if (dt <= 0) return;
+
+    // Cooldowns (pause with the game).
+    let cooldownEnded = false;
+    for (const id in utilityCooldownRemaining) {
+        if (utilityCooldownRemaining[id] > 0) {
+            utilityCooldownRemaining[id] = Math.max(0, utilityCooldownRemaining[id] - dt * 1000);
+            if (utilityCooldownRemaining[id] === 0) cooldownEnded = true;
+        }
+    }
+    if (cooldownEnded) updateUtilityHUD();
+
+    updateThrowables(dt);
+    updateRockets(dt);
+    updateExplosionRecords(dt);
+    updateSmokeVolumes(dt);
+    updateFireVolumes(dt);
+    updateFlashTimer(dt);
+    updateAdrenalineTimer(dt);
+    updateGoldenAppleTimer(dt);
+    updateWorldProps(dt);
+    updateAmmoRefills(dt);
+    updateUtilityOverlays(dt);
+    updateBuffHUD();
+    syncAmbientUtilityLoops();
+
+    _utilityHudAccum += dt;
+    if (_utilityHudAccum >= 0.08) {
+        _utilityHudAccum = 0;
+        updateCooldownHUD();
     }
 }
 
 function updateGrenades(delta) {
     updateUtilities(delta);
 }
+
+/* ------------------------------------------------------------------------- */
+/* Killstreak sound (kept for onPlayerKillStreak)                            */
+/* ------------------------------------------------------------------------- */
+function playKillstreakSound(tier = 1) {
+    try {
+        if (typeof audioCtx === 'undefined' || !audioCtx) return;
+        const ctx = audioCtx;
+        const notes = tier === 1 ? [261.63, 329.63, 392.00, 523.25] : [392.00, 523.25, 659.25, 783.99];
+        notes.forEach((freq, idx) => {
+            const t = ctx.currentTime + idx * 0.11;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = tier === 1 ? 'triangle' : 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.35 * (gameSettings.volume ?? 1), t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(t); osc.stop(t + 0.45);
+        });
+    } catch (e) {}
+}
+
+/* ------------------------------------------------------------------------- */
+/* Respawn / cleanup                                                         */
+/* ------------------------------------------------------------------------- */
+function clearUtilityOverlays() {
+    setOverlayOpacity('flashbang-overlay', 0);
+    setOverlayOpacity('smoke-overlay', 0);
+    setOverlayOpacity('fire-overlay', 0);
+    setOverlayOpacity('adrenaline-overlay', 0);
+    setOverlayOpacity('golden-apple-overlay', 0);
+    setOverlayOpacity('heal-flash', 0);
+}
+
+function resetUtilityRuntimeState() {
+    const u = uxAPI();
+    try { if (u && typeof u.reset === 'function') u.reset(); } catch (e) {}
+
+    stopTinnitus(0.1);
+    uxHandleStop(smokeHissHandle, 0.05);
+    uxHandleStop(fireCrackleHandle, 0.05);
+    smokeHissHandle = null;
+    fireCrackleHandle = null;
+    uxHandleDispose(adrenalineAuraHandle);
+    uxHandleDispose(goldenAuraHandle);
+    adrenalineAuraHandle = null;
+    goldenAuraHandle = null;
+
+    for (let i = activeGrenades.length - 1; i >= 0; i--) {
+        const g = activeGrenades[i];
+        uxHandleStop(g.trail, 0.05);
+        if (g.led && g.mesh) { try { g.mesh.remove(g.led); } catch (e) {} }
+        if (g.mesh) uxDisposeObject(g.mesh);
+    }
+    activeGrenades.length = 0;
+    for (let i = activeRockets.length - 1; i >= 0; i--) {
+        const r = activeRockets[i];
+        uxHandleStop(r.trail, 0.05);
+        uxHandleStop(r.flight, 0.05);
+        if (r.mesh) uxDisposeObject(r.mesh);
+    }
+    activeRockets.length = 0;
+    activeSmokes.length = 0;
+    activeFires.length = 0;
+    activeExplosions.length = 0;
+    for (let i = activeWorldProps.length - 1; i >= 0; i--) {
+        const wp = activeWorldProps[i];
+        if (wp && wp.mesh) uxDisposeObject(wp.mesh);
+    }
+    activeWorldProps.length = 0;
+    ammoRefillQueue.length = 0;
+
+    playerFlashTimer = 0;
+    playerFlashPeak = 0;
+    adrenalineTimer = 0;
+    goldenAppleTimer = 0;
+    goldenAppleRegenActive = false;
+    maxPlayerHealth = 100;
+    healFlashTimer = 0;
+    for (const id in utilityCooldownRemaining) utilityCooldownRemaining[id] = 0;
+
+    hideUtilityViewmodel();
+    utilityGunLower = 0;
+    clearUtilityOverlays();
+    updateUtilityHUD();
+    updateBuffHUD();
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test hook (frozen contract §4)                                            */
+/* ------------------------------------------------------------------------- */
+function _utilTestBumpSim() {
+    _utilityTestSimUntil = performance.now() + 8000;
+}
+
+function __utilState() {
+    const u = uxAPI();
+    let fxStat = null;
+    if (u && typeof u.getStat === 'function') {
+        try { fxStat = u.getStat(); } catch (e) { fxStat = null; }
+    }
+    return {
+        counts: Object.assign({}, utilityCounts),
+        activeId: activeUtilityId,
+        grenades: activeGrenades.length,
+        smokes: activeSmokes.length,
+        fires: activeFires.length,
+        rockets: activeRockets.length,
+        explosions: activeExplosions.length,
+        adrenaline: +adrenalineTimer.toFixed(2),
+        gapple: +goldenAppleTimer.toFixed(2),
+        flash: +playerFlashTimer.toFixed(2),
+        health: Math.round(health * 10) / 10,
+        maxHealth: maxPlayerHealth,
+        fx: fxStat
+    };
+}
+
+function __utilUse(id) {
+    _utilTestBumpSim();
+    const ok = useUtility(id, { ignoreCooldown: true, force: true });
+    return !!ok;
+}
+
+function __utilDetonate(id, dist) {
+    _utilTestBumpSim();
+    const d = (typeof dist === 'number' && isFinite(dist)) ? dist : 6;
+    const camPos = camera.getWorldPosition(_uV1);
+    const forward = _uV2.set(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(_uQuat));
+    const pos = new THREE.Vector3(
+        camPos.x + forward.x * d,
+        0,
+        camPos.z + forward.z * d
+    );
+    pos.y = utilityFloorY(pos.x, pos.z, camPos.y) + 0.15;
+    switch (id) {
+        case 'grenade': detonateGrenade(pos); break;
+        case 'smoke': detonateSmoke(pos); break;
+        case 'molotov': detonateMolotov(pos); break;
+        case 'flashbang': detonateFlashbang(pos); break;
+        case 'rpg': detonateRpg(pos, { armed: d >= (UTILITIES.rpg.armDistance || 3.0) }); break;
+        default: __utilUse(id); break;
+    }
+    return { ok: true, id: id, pos: [+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2)] };
+}
+
+function __utilSetHealth(hp) {
+    const value = Number(hp);
+    if (!isFinite(value)) return health;
+    health = Math.max(0, Math.min(maxPlayerHealth, value));
+    updateHealthHUD();
+    return health;
+}
+
+function __utilBotPositions() {
+    const out = [];
+    for (let i = 0; i < bots.length; i++) {
+        const bot = bots[i];
+        if (!bot || !bot.mesh) continue;
+        if (bot.state === 'RAGDOLL') continue;
+        if (!bot.isRemote && !botsEnabled) continue;
+        out.push([+bot.mesh.position.x.toFixed(2), +bot.mesh.position.y.toFixed(2), +bot.mesh.position.z.toFixed(2)]);
+    }
+    return out;
+}
+
+function __utilKillAllBots() {
+    for (let i = 0; i < bots.length; i++) {
+        const bot = bots[i];
+        if (!bot || bot.state === 'RAGDOLL') continue;
+        try { bot.takeDamage(9999, false, null, 'torso', null, false, 'FRAG'); } catch (e) {}
+    }
+    return bots.length;
+}
+
+function __utilHudSnapshot() {
+    const dock = hudEl('utility-dock');
+    return {
+        dockCount: dock ? dock.querySelectorAll('.utility-slot').length : 0,
+        activeId: activeUtilityId,
+        counts: Object.assign({}, utilityCounts),
+        buffs: { adrenaline: +adrenalineTimer.toFixed(2), gapple: +goldenAppleTimer.toFixed(2) },
+        hp: Math.round(health * 10) / 10,
+        maxHp: maxPlayerHealth
+    };
+}
+
+window.__utilTest = {
+    state: __utilState,
+    use: __utilUse,
+    detonate: __utilDetonate,
+    setHealth: __utilSetHealth,
+    restock: function restock() { _utilTestBumpSim(); restockAllUtilities(); return Object.assign({}, utilityCounts); },
+    botPositions: __utilBotPositions,
+    killAllBots: __utilKillAllBots,
+    hudSnapshot: __utilHudSnapshot
+};
+
 
 function getMaxClip() { return getMaxClipFor(currentWeaponKey); }
 
@@ -5053,6 +5701,7 @@ function canInspect() {
 }
 
 function startInspect() {
+    if (isUtilityViewmodelBusy()) return; // utility animation owns the first-person hands
     if (inspectState.active || !controls.isLocked || !canInspect()) return;
     inspectState.active = true; inspectState.t = 0; inspectState.weight = 1; inspectState.clicked = false;
     inspectState.melee = currentWeapon.type === 'MELEE';
@@ -5261,11 +5910,19 @@ function updateHealthHUD() {
     const cap = (typeof maxPlayerHealth === 'number') ? maxPlayerHealth : 100;
     const ratio = Math.max(0, Math.min(1, health / cap));
     if (hpBar) hpBar.style.transform = `scaleX(${ratio.toFixed(3)})`;
-    if (hpText) hpText.innerText = Math.max(0, Math.round(health));
+    if (hpText) {
+        const rounded = Math.max(0, Math.round(health));
+        if (hpText.textContent !== String(rounded)) hpText.textContent = String(rounded);
+    }
     if (hpPanel) {
         hpPanel.classList.toggle('hp-overheal', health > 100);
         hpPanel.classList.toggle('hp-warn', health <= 50 && health >= 25);
         hpPanel.classList.toggle('hp-crit', health < 25);
+        // HUD contract §5: --hp-pct is a PERCENT (0..100), --hp-cap is the max (100/135).
+        const pct = (100 * Math.max(0, health) / cap).toFixed(2);
+        if (hpPanel.style.getPropertyValue('--hp-pct') !== pct) hpPanel.style.setProperty('--hp-pct', pct);
+        const capStr = String(cap);
+        if (hpPanel.style.getPropertyValue('--hp-cap') !== capStr) hpPanel.style.setProperty('--hp-cap', capStr);
     }
 }
 
@@ -5832,8 +6489,17 @@ function animate() {
         const recoilOffsetX = isADS ? (gunBasePosZ * recRotY) : recoilPos.x;
         const recoilOffsetY = isADS ? (-gunBasePosZ * recRotX) : (recoilPos.y + recoilRot.x * 0.03);
 
-        gunGroup.position.set(gunBasePosX + recoilOffsetX + meleeOffset.pos.x + inspectOffset.pos.x, gunBasePosY + recoilOffsetY + meleeOffset.pos.y + inspectOffset.pos.y, gunBasePosZ + recPosZ + meleeOffset.pos.z + inspectOffset.pos.z);
-        gunGroup.rotation.set(gunBaseRotX + recRotX + meleeOffset.rot.x + inspectOffset.rot.x, gunBaseRotY + recRotY + meleeOffset.rot.y + inspectOffset.rot.y, gunBaseRotZ + recRotZ + meleeOffset.rot.z + inspectOffset.rot.z);
+        const utilLower = utilityGunLower;
+        gunGroup.position.set(
+            gunBasePosX + recoilOffsetX + meleeOffset.pos.x + inspectOffset.pos.x - utilLower * 0.12,
+            gunBasePosY + recoilOffsetY + meleeOffset.pos.y + inspectOffset.pos.y - utilLower * 0.42,
+            gunBasePosZ + recPosZ + meleeOffset.pos.z + inspectOffset.pos.z + utilLower * 0.18
+        );
+        gunGroup.rotation.set(
+            gunBaseRotX + recRotX + meleeOffset.rot.x + inspectOffset.rot.x + utilLower * 0.42,
+            gunBaseRotY + recRotY + meleeOffset.rot.y + inspectOffset.rot.y + utilLower * 0.22,
+            gunBaseRotZ + recRotZ + meleeOffset.rot.z + inspectOffset.rot.z + utilLower * 0.16
+        );
 
         landingDip = THREE.MathUtils.lerp(landingDip, 0, delta * 8);
         const targetRoll = isSliding ? -0.075 : (-direction.x * (isSprinting ? 0.04 : 0.02));
@@ -5887,6 +6553,7 @@ function animate() {
             targetFOV = baseFOV * mult * (isHoldingBreath ? 0.92 : 1.0);
         } else if (isSliding || isDiving) targetFOV = baseFOV + 14;
         else if (isSprinting && horizSpeed > 2) targetFOV = baseFOV + 12;
+        else if (adrenalineTimer > 0) targetFOV = baseFOV + (UTILITIES.syringe.fovKick || 5) * (0.75 + 0.25 * Math.sin(performance.now() * 0.008));
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFOV, delta * 10); camera.updateProjectionMatrix();
 
         const ch = document.getElementById('crosshair'); if (ch) ch.style.opacity = (isADS || inspectState.weight > 0.05) ? '0' : '1';
@@ -5927,7 +6594,7 @@ function animate() {
                 direction.x = Number(moveState.right) - Number(moveState.left); direction.normalize();
                 const stockSpeedMod = ATTACHMENTS.stock[currentLoadout.stock]?.speedMod || 1.0;
                 const stanceSpeed = isSprinting ? 115.0 : (playerStance === 'CROUCH' ? 28.0 : (playerStance === 'PRONE' ? 14.0 : 62.0));
-                const adrSpeedMod = (adrenalineTimer > 0) ? 1.35 : 1.0;
+                const adrSpeedMod = getAdrenalineMultiplier('speed');
                 const baseSpeed = stanceSpeed * stockSpeedMod * (isADS ? (typeof ADS_MOVE_MULT === 'number' ? ADS_MOVE_MULT : 0.7) : 1) * adrSpeedMod;
                 if (moveState.forward || moveState.backward) velocity.z -= direction.z * baseSpeed * delta;
                 if (moveState.left || moveState.right) velocity.x -= direction.x * baseSpeed * delta;
@@ -6177,9 +6844,11 @@ function renderPfUtilityListUI(listEl) {
         const isCurrent = (id === activeUtilityId);
         const card = document.createElement('div');
         card.className = `pf-utility-card ${isCurrent ? 'selected' : ''}`;
+        card.setAttribute('data-utility', id);
+        // HUD renders the inline-SVG icon from data-utility; the legacy emoji span stays empty.
         card.innerHTML = `
             <div class="pf-u-left">
-                <span class="pf-u-icon">${u.icon}</span>
+                <span class="pf-u-icon"></span>
                 <div class="pf-u-info">
                     <span class="pf-u-name">${u.name}</span>
                     <span class="pf-u-type">${u.type} • MAX ${u.maxCount}</span>

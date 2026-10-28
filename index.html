@@ -4,9 +4,89 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Phantom Forces</title>
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+
+    <!-- ============================================================
+         TACTICAL UTILITY ICON SPRITE (inline SVG symbols, no emoji).
+         Referenced by #utility-dock slots, #active-utility-icon and buff
+         pills via <use href="#pf-i-<id>">. Pure monochrome strokes so CSS
+         can tint each icon with its per-utility accent (currentColor).
+         ============================================================ -->
+    <svg id="pf-utility-sprite" class="pf-svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="pf-i-grenade" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="14.4" r="5.6"/>
+                    <path d="M9.2 9.1V7.3h5.6v1.8M12 7.3V5.4M14.8 7.3l2.1-1.1v3.1"/>
+                    <circle cx="17.6" cy="5.6" r="1.2"/>
+                    <path d="M9.9 12.3l4.2 4.2M14.1 12.3l-4.2 4.2M12 9.6v9.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-smoke" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="8.6" y="12.8" width="6.8" height="7.4" rx="1.2"/>
+                    <path d="M8.6 15.4h6.8M12 12.8v-1.7"/>
+                    <path d="M6.9 10.5a2.7 2.7 0 0 1 1.3-4.6 3.8 3.8 0 0 1 7.2-.6 3 3 0 0 1 1.8 5.2"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-molotov" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.1 3.4h3.8v3.2l2.5 4.5v7.1a1.7 1.7 0 0 1-1.7 1.7H9.3a1.7 1.7 0 0 1-1.7-1.7v-7.1l2.5-4.5z"/>
+                    <path d="M7.9 12.4h8.2M7.9 15.9h8.2"/>
+                    <path d="M12 2.6c1.5 1 1.4 2.1.4 3.1"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-flashbang" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="5.9"/>
+                    <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+                    <path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M18.7 5.3l-1.9 1.9M7.2 16.8l-1.9 1.9"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-medkit" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.6" y="7.6" width="16.8" height="12.2" rx="2"/>
+                    <path d="M9 7.6V5.8a1.2 1.2 0 0 1 1.2-1.2h3.6A1.2 1.2 0 0 1 15 5.8v1.8"/>
+                    <path d="M12 10.9v5.6M9.2 13.7h5.6"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-syringe" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="7.6" y="9.4" width="9" height="5.2" rx="1"/>
+                    <path d="M16.6 12h5.2"/>
+                    <path d="M7.6 12H4.2M4.2 9.4v5.2"/>
+                    <path d="M10.4 9.4v2M12.8 9.4v2M15.2 9.4v2"/>
+                    <path d="M2 12h1.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-golden_apple" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 7.7c1.9-1.4 4.7-.7 5.5 1.7.9 2.3-.7 5.4-2.3 7.4-.9 1.1-1.9 1.8-3.2 1.8s-2.3-.7-3.2-1.8C7.2 14.8 5.6 11.7 6.5 9.4 7.3 7 10.1 6.3 12 7.7z"/>
+                    <path d="M12 7.3V5.6c0-1.1.7-2.1 1.8-2.5"/>
+                    <path d="M12.8 5.2c.6-1.3 2-2.1 3.3-1.9-.1 1.4-1.3 2.4-2.7 2.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-ammobox" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.4" y="8.4" width="17.2" height="11" rx="1.4"/>
+                    <path d="M3.4 11.6h17.2"/>
+                    <path d="M10.2 8.4V6.9a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.5"/>
+                    <path d="M9.5 14.4h5M6.4 13.2v3.4M17.6 13.2v3.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-rpg" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.4" y="9.5" width="13.4" height="4.2" rx="1.1"/>
+                    <path d="M16.8 9.5l4.2 2.1-4.2 2.1z"/>
+                    <path d="M3.4 10.3l-1.5-1.1M3.4 12.9l-1.5 1.1"/>
+                    <path d="M7.6 13.7l-1.2 4.1h2.2l1-4.1"/>
+                    <path d="M10.6 9.5V7.2h2.8v2.3"/>
+                </g>
+            </symbol>
+        </defs>
+    </svg>
 
     <!-- ============================================================
          CINEMATIC LOADING SCREEN — full-bleed tactical composition.
@@ -338,26 +418,90 @@
 
         <!-- Active Buffs Indicator (Adrenaline Rush, Golden Apple Absorption) -->
         <div id="active-buffs-hud" class="active-buffs-hud">
-            <div id="buff-adrenaline" class="buff-pill hidden">
-                <span class="buff-icon">⚡</span>
+            <div id="buff-adrenaline" class="buff-pill buff-pill-adrenaline hidden">
+                <span class="buff-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#pf-i-syringe"></use></svg></span>
                 <span class="buff-name">ADRENALINE</span>
                 <span id="buff-adrenaline-timer" class="buff-val">12.0s</span>
+                <span class="buff-fill" aria-hidden="true"></span>
             </div>
-            <div id="buff-golden-apple" class="buff-pill hidden">
-                <span class="buff-icon">🍏</span>
+            <div id="buff-golden-apple" class="buff-pill buff-pill-gapple hidden">
+                <span class="buff-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#pf-i-golden_apple"></use></svg></span>
                 <span class="buff-name">OVERHEAL</span>
                 <span id="buff-gapple-val" class="buff-val">135 HP</span>
+                <span class="buff-fill" aria-hidden="true"></span>
             </div>
         </div>
 
-        <!-- Tactical Utilities Telemetry Rack -->
+        <!-- Tactical Utilities Telemetry Rack — STATIC 9-slot loadout.
+             game.js only toggles .active/.empty/.on-cooldown, sets --cd on
+             each slot and .us-count text. The dock innerHTML is never rebuilt. -->
         <div class="hud-panel utility-telemetry-panel" id="utility-telemetry-panel">
             <div class="utility-header">
-                <span class="utility-panel-title">TACTICAL UTILITIES</span>
-                <span class="utility-panel-hint">[4-0, -, =] QUICK | [G] USE | [ [ ] ] CYCLE</span>
+                <span class="utility-panel-title"><span class="utility-panel-mark" aria-hidden="true"></span>TACTICAL UTILITIES</span>
+                <span class="utility-panel-hint" aria-hidden="true">[4-0,-,=] QUICK &middot; [G] USE &middot; [ [ ] ] CYCLE</span>
             </div>
             <div class="utility-dock" id="utility-dock">
-                <!-- Dynamically populated or rendered slots -->
+                <div class="utility-slot" data-utility="grenade" title="FRAG GRENADE [4]">
+                    <span class="us-key">4</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-grenade"></use></svg>
+                    <span class="us-count">3</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="smoke" title="SMOKE GRENADE [5]">
+                    <span class="us-key">5</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-smoke"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="molotov" title="MOLOTOV COCKTAIL [6]">
+                    <span class="us-key">6</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-molotov"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="flashbang" title="TACTICAL FLASHBANG [7]">
+                    <span class="us-key">7</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-flashbang"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="medkit" title="TACTICAL MEDKIT [8]">
+                    <span class="us-key">8</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-medkit"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="syringe" title="ADRENALINE SYRINGE [9]">
+                    <span class="us-key">9</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-syringe"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="golden_apple" title="GOLDEN APPLE [0]">
+                    <span class="us-key">0</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-golden_apple"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="ammobox" title="AMMO RESUPPLY BOX [-]">
+                    <span class="us-key">-</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-ammobox"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+                <div class="utility-slot" data-utility="rpg" title="RPG-7 ROCKET [=]">
+                    <span class="us-key">=</span>
+                    <svg class="us-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-rpg"></use></svg>
+                    <span class="us-count">2</span>
+                    <span class="us-cd" aria-hidden="true"></span>
+                </div>
+            </div>
+            <div class="utility-detail" id="utility-detail">
+                <span class="utility-detail-bar" aria-hidden="true"></span>
+                <span class="utility-detail-body">
+                    <span id="util-detail-name" class="utility-detail-name">FRAG GRENADE</span>
+                    <span id="util-detail-desc" class="utility-detail-desc">High-explosive fragmentation grenade. Timed fuse, wide blast radius.</span>
+                </span>
             </div>
         </div>
 
@@ -379,22 +523,28 @@
                     <span id="ammo-reserve" class="ammo-reserve">120</span>
                 </div>
                 <div class="grenade-telemetry" id="active-utility-telemetry" title="Active Utility [G] / Direct Keys">
-                    <span class="grenade-label" id="active-utility-key">G</span>
-                    <span class="active-utility-icon" id="active-utility-icon">💣</span>
+                    <span class="au-title">UTIL</span>
+                    <span class="grenade-label" id="active-utility-key">4</span>
+                    <!-- NOTE: no whitespace between the glyph SVGs: game.js clears
+                         iconEl.textContent when non-empty, and stray whitespace would
+                         make textContent truthy and wipe the sprite glyphs. -->
+                    <span class="active-utility-icon" id="active-utility-icon" data-utility="grenade"><svg class="au-glyph" data-glyph="grenade" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-grenade"></use></svg><svg class="au-glyph" data-glyph="smoke" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-smoke"></use></svg><svg class="au-glyph" data-glyph="molotov" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-molotov"></use></svg><svg class="au-glyph" data-glyph="flashbang" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-flashbang"></use></svg><svg class="au-glyph" data-glyph="medkit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-medkit"></use></svg><svg class="au-glyph" data-glyph="syringe" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-syringe"></use></svg><svg class="au-glyph" data-glyph="golden_apple" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-golden_apple"></use></svg><svg class="au-glyph" data-glyph="ammobox" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-ammobox"></use></svg><svg class="au-glyph" data-glyph="rpg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#pf-i-rpg"></use></svg></span>
                     <div id="grenade-pips" class="grenade-pips">
                         <span class="grenade-pip active"></span>
                         <span class="grenade-pip active"></span>
-                        <span class="grenade-pip"></span>
+                        <span class="grenade-pip active"></span>
                     </div>
                     <span id="grenade-count" class="grenade-count-num">3</span>
                 </div>
             </div>
         </div>
 
-        <!-- 4. Bottom-Left: Minimalist Micro-Health Display -->
+        <!-- 4. Bottom-Left: Minimalist Micro-Health Display
+             game.js sets --hp-pct (0..100 of current max) and --hp-cap (100|135)
+             on #health-telemetry; CSS draws the overheal segment + cap marker. -->
         <div class="hud-panel hud-bottom-left" id="health-telemetry">
             <div class="hp-header">
-                <span class="hp-label">Health</span>
+                <span class="hp-label">VITALS</span>
                 <div class="hp-readout">
                     <span id="hp-text">100</span>
                     <span class="hp-unit">HP</span>
@@ -402,6 +552,9 @@
             </div>
             <div class="hp-bar-track">
                 <div id="hp-bar" class="hp-bar-fill"></div>
+                <div class="hp-overheal-fill" aria-hidden="true"></div>
+                <div class="hp-cap-zone" aria-hidden="true"></div>
+                <div class="hp-cap-marker" aria-hidden="true"></div>
             </div>
         </div>
 
@@ -447,6 +600,10 @@
 
         <!-- 5B. Top-Right: Compact Fast-Scrolling Killfeed -->
         <div id="kill-feed" class="kill-feed"></div>
+
+        <!-- Utility status toast (bottom-centre). game.js sets textContent,
+             dataset.tone (info|warn|deny|buff) and toggles class="show". -->
+        <div id="utility-toast" class="utility-toast" data-tone="info" role="status" aria-live="polite"></div>
     </div>
 
     <!-- Respawn Screen -->
@@ -474,14 +631,17 @@
         </div>
     </div>
 
-    <!-- Screen Edge Damage Vignette & Tactical Overlays -->
-    <div id="hit-flash" class="hit-flash"></div>
-    <div id="flashbang-overlay" class="flashbang-overlay"></div>
-    <div id="smoke-overlay" class="smoke-overlay"></div>
-    <div id="fire-overlay" class="fire-overlay"></div>
-    <div id="adrenaline-overlay" class="adrenaline-overlay"></div>
-    <div id="golden-apple-overlay" class="golden-apple-overlay"></div>
-    <div id="heal-flash" class="heal-flash"></div>
+    <!-- Screen Edge Damage Vignette & Tactical Overlays
+         All overlays: pointer-events none, z-index below #hud (10), no layout
+         impact. Opacity is driven inline by game.js; CSS only animates cheap
+         compositor-friendly layers (never animates backdrop-filter). -->
+    <div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+    <div id="flashbang-overlay" class="flashbang-overlay" aria-hidden="true"></div>
+    <div id="smoke-overlay" class="smoke-overlay" aria-hidden="true"></div>
+    <div id="fire-overlay" class="fire-overlay" aria-hidden="true"></div>
+    <div id="adrenaline-overlay" class="adrenaline-overlay" aria-hidden="true"></div>
+    <div id="golden-apple-overlay" class="golden-apple-overlay" aria-hidden="true"></div>
+    <div id="heal-flash" class="heal-flash" aria-hidden="true"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
@@ -510,6 +670,7 @@
     <script src="assetLoader.js"></script>
     <script src="uiAnimations.js"></script>
     <script src="audio.js"></script>
+    <script src="utilitiesFX.js"></script>
     <script src="gunsLoad.js"></script>
     <script src="game.js"></script>
     <!-- Multiplayer: socket.io client is served by `node server.js` (absent when opened as a static file) -->
