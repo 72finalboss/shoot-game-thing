@@ -1,0 +1,14 @@
+{
+  "name": "shoot-game-thing-backend",
+  "version": "1.0.0",
+  "description": "Backend server for Phantom Forces Tactical FPS (Room Management, Matchmaking, WebRTC Signalling & Relay)",
+  "main": "server.js",
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  }
+}

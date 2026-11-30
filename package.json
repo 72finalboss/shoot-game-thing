@@ -1,13 +1,17 @@
 {
   "name": "shoot-game-thing",
   "version": "1.0.0",
-  "main": "server.js",
+  "main": "backend/server.js",
   "dependencies": {
     "express": "^4.19.2",
     "socket.io": "^4.7.5",
     "three": "^0.186.1"
   },
   "scripts": {
-    "start": "node server.js"
+    "start": "node backend/server.js",
+    "start:backend": "node backend/server.js",
+    "start:frontend": "node frontend/server.js",
+    "build:pages": "node scripts/build-pages.js",
+    "upload:r2": "node scripts/upload-r2.js"
   }
 }

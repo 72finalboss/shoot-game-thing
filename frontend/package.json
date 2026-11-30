@@ -1,0 +1,13 @@
+{
+  "name": "shoot-game-thing-frontend",
+  "version": "1.0.0",
+  "description": "Standalone frontend static server for Phantom Forces Tactical FPS",
+  "main": "server.js",
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  }
+}

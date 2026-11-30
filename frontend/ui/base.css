@@ -1,0 +1,133 @@
+.ui-root,
+.ui-root *,
+.ui-root *::before,
+.ui-root *::after {
+    box-sizing: border-box;
+}
+
+.ui-root {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.4;
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+}
+
+.ui-root [hidden] {
+    display: none !important;
+}
+
+.ui-root :where(button, input, select) {
+    font: inherit;
+    color: inherit;
+}
+
+.ui-root :where(button) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.ui-root :focus-visible {
+    outline: 1.5px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Soft dark radial edge scrim preserving clear center + top bar legibility on bright low-poly skies */
+.ui-scrim {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: var(--z-scrim);
+    background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0) 20%),
+        radial-gradient(
+            ellipse 82% 78% at 50% 50%,
+            rgba(0, 0, 0, 0) 48%,
+            rgba(0, 0, 0, 0.16) 76%,
+            rgba(0, 0, 0, 0.34) 100%
+        );
+}
+
+/* Typography helpers (strictly 3 scale levels + wordmark) */
+.ui-display {
+    font-family: var(--font-mono);
+    font-size: var(--text-display);
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.ui-body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+.ui-label {
+    font-family: var(--font-sans);
+    font-size: var(--text-label);
+    font-weight: 500;
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+}
+
+.ui-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.ui-hairline {
+    width: 100%;
+    height: 1px;
+    background: var(--border-subtle);
+    flex-shrink: 0;
+}
+
+.ui-hairline-v {
+    width: 1px;
+    align-self: stretch;
+    background: var(--border-subtle);
+    flex-shrink: 0;
+}
+
+/* Monochrome thin scrollbars (removes bright OS chrome inside panels/tracks) */
+.ui-root * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.26) rgba(0, 0, 0, 0.42);
+}
+.ui-root *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.ui-root *::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid var(--border-subtle);
+}
+.ui-root *::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.26);
+}
+.ui-root *::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.46);
+}
+.ui-root *::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-root,
+    .ui-root *,
+    .ui-root *::before,
+    .ui-root *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phantom Forces</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css?v=maps_fresh_v13">
+    <link rel="stylesheet" href="br.css?v=br_v3">
+    <link rel="stylesheet" href="pubgInventory.css?v=br_v7">
+    <link rel="stylesheet" href="cases.css?v=case_v3">
+    <link rel="stylesheet" href="ui/tokens.css">
+    <link rel="stylesheet" href="ui/base.css">
+    <link rel="stylesheet" href="ui/components.css">
+    <link rel="stylesheet" href="ui/hud/hud.css">
+    <link rel="stylesheet" href="ui/screens/screens.css">
+    <link rel="stylesheet" href="ui/screens/phase5.css">
+    <link rel="stylesheet" href="ui/heroic/heroic.css?v=hx_v3">
+    <script>
+        // Battle Royale is locked to the City map. If the player was last in BR mode,
+        // preselect that map before the game boots.
+        // In Standard mode, City Map is not available (Standard mode uses Downtown City or ResoForge TDM).
+        try {
+            if (localStorage.getItem('pf_game_mode') === 'BATTLE_ROYALE') {
+                localStorage.setItem('pf_selected_map', 'citymap');
+            } else {
+                const saved = localStorage.getItem('pf_selected_map');
+                if (saved === 'citymap') {
+                    localStorage.setItem('pf_selected_map', 'city_1');
+                }
+            }
+        } catch (e) { /* storage unavailable */ }
+    </script>
+    <script src="deploy-config.js"></script>
+</head>
+<body>
+
+    <!-- ============================================================
+         TACTICAL UTILITY ICON SPRITE (inline SVG symbols, no emoji).
+         Referenced by #utility-dock slots, #active-utility-icon and buff
+         pills via <use href="#pf-i-<id>">. Pure monochrome strokes so CSS
+         can tint each icon with its per-utility accent (currentColor).
+         ============================================================ -->
+    <svg id="pf-utility-sprite" class="pf-svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="pf-i-grenade" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="14.4" r="5.6"/>
+                    <path d="M9.2 9.1V7.3h5.6v1.8M12 7.3V5.4M14.8 7.3l2.1-1.1v3.1"/>
+                    <circle cx="17.6" cy="5.6" r="1.2"/>
+                    <path d="M9.9 12.3l4.2 4.2M14.1 12.3l-4.2 4.2M12 9.6v9.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-smoke" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="8.6" y="12.8" width="6.8" height="7.4" rx="1.2"/>
+                    <path d="M8.6 15.4h6.8M12 12.8v-1.7"/>
+                    <path d="M6.9 10.5a2.7 2.7 0 0 1 1.3-4.6 3.8 3.8 0 0 1 7.2-.6 3 3 0 0 1 1.8 5.2"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-molotov" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.1 3.4h3.8v3.2l2.5 4.5v7.1a1.7 1.7 0 0 1-1.7 1.7H9.3a1.7 1.7 0 0 1-1.7-1.7v-7.1l2.5-4.5z"/>
+                    <path d="M7.9 12.4h8.2M7.9 15.9h8.2"/>
+                    <path d="M12 2.6c1.5 1 1.4 2.1.4 3.1"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-flashbang" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="5.9"/>
+                    <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+                    <path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.3 5.3l1.9 1.9M16.8 16.8l1.9 1.9M18.7 5.3l-1.9 1.9M7.2 16.8l-1.9 1.9"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-medkit" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.6" y="7.6" width="16.8" height="12.2" rx="2"/>
+                    <path d="M9 7.6V5.8a1.2 1.2 0 0 1 1.2-1.2h3.6A1.2 1.2 0 0 1 15 5.8v1.8"/>
+                    <path d="M12 10.9v5.6M9.2 13.7h5.6"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-syringe" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="7.6" y="9.4" width="9" height="5.2" rx="1"/>
+                    <path d="M16.6 12h5.2"/>
+                    <path d="M7.6 12H4.2M4.2 9.4v5.2"/>
+                    <path d="M10.4 9.4v2M12.8 9.4v2M15.2 9.4v2"/>
+                    <path d="M2 12h1.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-golden_apple" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 7.7c1.9-1.4 4.7-.7 5.5 1.7.9 2.3-.7 5.4-2.3 7.4-.9 1.1-1.9 1.8-3.2 1.8s-2.3-.7-3.2-1.8C7.2 14.8 5.6 11.7 6.5 9.4 7.3 7 10.1 6.3 12 7.7z"/>
+                    <path d="M12 7.3V5.6c0-1.1.7-2.1 1.8-2.5"/>
+                    <path d="M12.8 5.2c.6-1.3 2-2.1 3.3-1.9-.1 1.4-1.3 2.4-2.7 2.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-ammobox" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.4" y="8.4" width="17.2" height="11" rx="1.4"/>
+                    <path d="M3.4 11.6h17.2"/>
+                    <path d="M10.2 8.4V6.9a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.5"/>
+                    <path d="M9.5 14.4h5M6.4 13.2v3.4M17.6 13.2v3.4"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-jumppad" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <ellipse cx="12" cy="17" rx="8.5" ry="3.5"/>
+                    <path d="M12 14V5M8.5 8.5L12 5l3.5 3.5"/>
+                    <path d="M7 11.5l5-4.5 5 4.5"/>
+                </g>
+            </symbol>
+            <symbol id="pf-i-rpg" viewBox="0 0 24 24">
+                <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.4" y="9.5" width="13.4" height="4.2" rx="1.1"/>
+                    <path d="M16.8 9.5l4.2 2.1-4.2 2.1z"/>
+                    <path d="M3.4 10.3l-1.5-1.1M3.4 12.9l-1.5 1.1"/>
+                    <path d="M7.6 13.7l-1.2 4.1h2.2l1-4.1"/>
+                    <path d="M10.6 9.5V7.2h2.8v2.3"/>
+                </g>
+            </symbol>
+        </defs>
+    </svg>
+
+    <!-- ============================================================
+         CINEMATIC LOADING SCREEN — full-bleed tactical composition.
+         IMPORTANT: ids loading-screen / loading-bar / loading-status /
+         loading-percent / loader-substatus are driven by assetLoader.js.
+         ============================================================ -->
+    <div id="loading-screen" class="ui-loader">
+        <!-- Subtle low-poly monochrome ambient backdrop -->
+        <svg class="ui-loader__bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="1440" height="900" fill="#090c11"/>
+            <polygon points="0,0 1440,0 1440,480 0,420" fill="#0d121a"/>
+            <polygon points="0,420 320,250 640,440 260,590" fill="#121924"/>
+            <polygon points="320,250 760,190 640,440" fill="#161f2e"/>
+            <polygon points="640,440 760,190 1120,330 880,530" fill="#101722"/>
+            <polygon points="1120,330 1440,260 1440,540 880,530" fill="#131b28"/>
+            <polygon points="0,590 420,490 820,650 440,900 0,900" fill="#0a0e14"/>
+            <polygon points="820,650 1160,510 1440,560 1440,900 920,900" fill="#080b10"/>
+        </svg>
+        <div class="ui-loader__vignette" aria-hidden="true"></div>
+
+        <div class="ui-loader__shell">
+            <!-- Top Bar (matches Command Hub topbar) -->
+            <header class="ui-loader__topbar">
+                <div class="ui-loader__brand">
+                    <span class="ui-loader__wordmark">PHANTOM FORCES</span>
+                    <span class="ui-loader__crumb">// SYSTEM INITIALIZATION</span>
+                </div>
+                <div class="ui-loader__telemetry">
+                    <span class="ui-loader__meta">UPLINK <b id="ld-sig">98.4</b>%</span>
+                    <span class="ui-loader__sep" aria-hidden="true"></span>
+                    <span class="ui-loader__meta" id="ld-clock">00:00:00</span>
+                </div>
+            </header>
+
+            <!-- Center-left minimal readout with generous negative space -->
+            <main class="ui-loader__stage">
+                <div class="ui-loader__panel">
+                    <span class="ui-loader__kicker">BOOT SEQUENCE // ASSET VERIFICATION</span>
+                    <div class="ui-loader__pct-row">
+                        <span id="loading-percent" class="ui-loader__percent">0%</span>
+                        <span id="ld-state" class="ui-loader__state">STANDBY</span>
+                    </div>
+                    <p class="ui-loader__desc">Validating 3D weapon geometry, audio banks, and tactical map data.</p>
+                </div>
+            </main>
+
+            <!-- Bottom hairline progress console -->
+            <footer class="ui-loader__footer">
+                <div class="loading-bar-track ui-loader__track">
+                    <div id="loading-bar" class="loading-bar-fill ui-loader__fill"></div>
+                </div>
+                <div class="ui-loader__foot-row">
+                    <div class="ui-loader__status-group">
+                        <span id="loading-status" class="ui-loader__status">Verifying tactical assets...</span>
+                        <span id="loader-substatus" class="ui-loader__substatus">Connecting asset pipeline...</span>
+                    </div>
+                    <div class="ui-loader__flavor">
+                        <span class="ui-loader__dot" aria-hidden="true"></span>
+                        <span id="ld-flavor" class="ui-loader__flavor-text">SYNCHRONIZING OPTICS</span>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Phantom Forces Authentic Loadout Screen -->
+    <div id="loadout-screen" class="hidden">
+        <!-- Top Category Tabs Strip -->
+        <div class="pf-loadout-topbar">
+            <div class="pf-preset-bar" id="pf-preset-bar">
+                <span class="pf-preset-label">PRESET:</span>
+                <button class="pf-preset-tab active" data-preset="0"><span class="preset-num">1</span> ASSAULT</button>
+                <button class="pf-preset-tab" data-preset="1"><span class="preset-num">2</span> RECON</button>
+                <button class="pf-preset-tab" data-preset="2"><span class="preset-num">3</span> CQB</button>
+            </div>
+            <div class="pf-class-tabs" id="pf-class-tabs">
+                <button class="pf-class-tab active" data-cat="AR">AR</button>
+                <button class="pf-class-tab" data-cat="CARBINE">CARBINE</button>
+                <button class="pf-class-tab" data-cat="SMG">SMG</button>
+                <button class="pf-class-tab" data-cat="BR">BR</button>
+                <button class="pf-class-tab" data-cat="DMR">DMR</button>
+                <button class="pf-class-tab" data-cat="LMG">LMG</button>
+                <button class="pf-class-tab" data-cat="SR">SR</button>
+                <button class="pf-class-tab" data-cat="SG">SG</button>
+            </div>
+        </div>
+
+        <div class="pf-loadout-body">
+            <!-- Left Panel: Slot Selector + Weapon & Attachment Lists -->
+            <div class="pf-loadout-left">
+                <!-- Vertical Slot Sidebar -->
+                <div class="pf-slot-sidebar">
+                    <div class="pf-slot-rail-head">SLOTS</div>
+                    <button class="pf-slot-btn active" data-slot="primary"><span class="pf-slot-idx">01</span><span class="pf-slot-lbl">PRIMARY</span></button>
+                    <button class="pf-slot-btn" data-slot="secondary"><span class="pf-slot-idx">02</span><span class="pf-slot-lbl">SECONDARY</span></button>
+                    <button class="pf-slot-btn" data-slot="grenade"><span class="pf-slot-idx">03</span><span class="pf-slot-lbl">GRENADE</span></button>
+                    <button class="pf-slot-btn" data-slot="equipment"><span class="pf-slot-idx">04</span><span class="pf-slot-lbl">EQUIPMENT</span></button>
+                    <button class="pf-slot-btn" data-slot="melee"><span class="pf-slot-idx">05</span><span class="pf-slot-lbl">MELEE</span></button>
+                    <div class="pf-slot-divider"></div>
+                    <button class="pf-slot-btn pf-slot-special" data-slot="skins"><span class="pf-slot-idx">★</span><span class="pf-slot-lbl">WEAPON SKIN</span></button>
+                </div>
+
+                <!-- Weapon & Attachment Picker Column -->
+                <div class="pf-weapon-container">
+                    <!-- Scrollable Weapon List -->
+                    <div class="pf-weapon-list" id="pf-weapon-list">
+                        <!-- Weapon item rows populated dynamically -->
+                    </div>
+
+                    <!-- Legacy Attachment Configuration Panel (kept hidden for compatibility) -->
+                    <div class="pf-attach-config-panel hidden" id="pf-attach-config-panel">
+                        <div class="pf-attach-subtabs" id="pf-attach-subtabs">
+                            <button class="pf-subtab active" data-part="scope">OPTICS</button>
+                            <button class="pf-subtab" data-part="muzzle">BARREL</button>
+                            <button class="pf-subtab" data-part="handle">UNDERBARREL</button>
+                            <button class="pf-subtab" data-part="stock">OTHER</button>
+                            <button class="pf-subtab" data-part="mag">AMMO</button>
+                        </div>
+                        <div class="pf-attach-item-list" id="pf-attach-item-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center: 3D Weapon Viewport + Interactive Gunsmith UI (Picture 1 & Picture 2) -->
+            <div class="pf-loadout-center" id="pf-loadout-center">
+                <div id="loadout-viewer"></div>
+                <!-- UI-only ambient FX layer (pointer-events: none) -->
+                <div class="pf-viewport-fx" aria-hidden="true">
+                    <span class="pf-fx-glow"></span>
+                    <span class="pf-fx-grid"></span>
+                    <span class="pf-fx-scan"></span>
+                    <span class="pf-fx-sweep"></span>
+                    <span class="pf-fx-corner pf-fx-tl"></span>
+                    <span class="pf-fx-corner pf-fx-tr"></span>
+                    <span class="pf-fx-corner pf-fx-bl"></span>
+                    <span class="pf-fx-corner pf-fx-br"></span>
+                    <span class="pf-fx-label">GUNSMITH // TACTICAL ARMORY</span>
+                </div>
+
+                <!-- PICTURE 1: Gunsmith Overview Callout Nodes & 3D Connector Lines -->
+                <div id="pf-gunsmith-overview" class="pf-gunsmith-overview">
+                    <div class="pf-gs-header-banner">
+                        <span class="pf-gs-weapon-tag" id="pf-gs-weapon-cat">ASSAULT RIFLE</span>
+                        <h2 class="pf-gs-weapon-title" id="pf-gs-weapon-title">M4A1</h2>
+                        <span class="pf-gs-weapon-sub" id="pf-gs-weapon-caliber">LEVEL 20 / 20 &middot; 5.56x45mm NATO</span>
+                    </div>
+
+                    <svg id="pf-gs-lines-svg" class="pf-gs-lines-svg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+
+                    <div id="pf-gs-nodes-layer" class="pf-gs-nodes-layer">
+                        <!-- Dynamically populated attachment callout boxes (muzzle, scope, stock, handle, mag) -->
+                    </div>
+
+                    <div class="pf-gs-mod-counter" id="pf-gs-mod-counter">
+                        <div class="pf-gs-mod-head">
+                            <span class="pf-gs-mod-label">MODIFICATIONS:</span>
+                            <div class="pf-gs-mod-pips" id="pf-gs-mod-pips"></div>
+                            <span class="pf-gs-mod-num" id="pf-gs-mod-num">0/5</span>
+                        </div>
+                        <button id="pf-gs-reset-btn" class="pf-gs-reset-btn hidden" type="button">RESET TO STOCK</button>
+                    </div>
+                </div>
+
+                <!-- PICTURE 2: Zoomed-In Part Inspection & Attachment Selector Tray -->
+                <div id="pf-gunsmith-focus" class="pf-gunsmith-focus hidden">
+                    <div class="pf-gs-focus-topbar">
+                        <button id="pf-gs-back-btn" class="pf-gs-back-btn" type="button">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                            <span>BUILD WEAPON</span>
+                        </button>
+                        <div class="pf-gs-focus-cat-badge">
+                            <span class="pf-gs-focus-cat-dot"></span>
+                            <span id="pf-gs-focus-cat-name">OPTIC</span>
+                        </div>
+                        <div class="pf-gs-focus-part-tabs" id="pf-gs-focus-part-tabs"></div>
+                    </div>
+
+                    <div class="pf-gs-focus-info">
+                        <div class="pf-gs-focus-lvl" id="pf-gs-focus-sub">WEAPON LVL MAX // TACTICAL ATTACHMENT</div>
+                        <h2 class="pf-gs-focus-title" id="pf-gs-focus-title">COYOTE RED DOT SIGHT</h2>
+                        <div class="pf-gs-focus-mfg">Manufacturer: <b id="pf-gs-focus-mfg">TEMPUS ARMAMENT</b></div>
+                        <p class="pf-gs-focus-desc" id="pf-gs-focus-desc">Precision optic with a tight sight picture and no-frills design.</p>
+
+                        <div class="pf-gs-pros-cons">
+                            <div class="pf-gs-pc-box pf-gs-pros-box">
+                                <div class="pf-gs-pc-head">PROS</div>
+                                <ul class="pf-gs-pc-list" id="pf-gs-pros-list"></ul>
+                            </div>
+                            <div class="pf-gs-pc-box pf-gs-cons-box">
+                                <div class="pf-gs-pc-head">CONS</div>
+                                <ul class="pf-gs-pc-list" id="pf-gs-cons-list"></ul>
+                            </div>
+                        </div>
+
+                        <div class="pf-gs-stats-block">
+                            <div class="pf-gs-stat-bars">
+                                <div class="pf-gs-sbar-row"><span>Damage</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-dmg"></div><div class="pf-gs-sbar-delta" id="gs-delta-dmg"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Fire Rate</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-rpm"></div><div class="pf-gs-sbar-delta" id="gs-delta-rpm"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Range</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-rng"></div><div class="pf-gs-sbar-delta" id="gs-delta-rng"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Accuracy</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-acc"></div><div class="pf-gs-sbar-delta" id="gs-delta-acc"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Recoil Control</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-rec"></div><div class="pf-gs-sbar-delta" id="gs-delta-rec"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Mobility</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-mob"></div><div class="pf-gs-sbar-delta" id="gs-delta-mob"></div></div></div>
+                                <div class="pf-gs-sbar-row"><span>Handling</span><div class="pf-gs-sbar-track"><div class="pf-gs-sbar-base" id="gs-bar-hnd"></div><div class="pf-gs-sbar-delta" id="gs-delta-hnd"></div></div></div>
+                            </div>
+                            <div class="pf-gs-ammo-box">
+                                <div class="pf-gs-ammo-item">
+                                    <span class="pf-gs-ammo-lbl">Rounds</span>
+                                    <b class="pf-gs-ammo-val" id="gs-val-rounds">30</b>
+                                </div>
+                                <div class="pf-gs-ammo-item">
+                                    <span class="pf-gs-ammo-lbl">Reserve</span>
+                                    <b class="pf-gs-ammo-val" id="gs-val-reserve">120</b>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pf-gs-cards-dock">
+                        <div class="pf-gs-cards-tray" id="pf-gs-cards-tray"></div>
+                    </div>
+                </div>
+
+                <!-- Dark PREVIEW Screen Mask for locked skins in WEAPON SKIN tab -->
+                <div id="pf-skin-preview-mask" class="pf-skin-preview-mask hidden">
+                    <div class="pf-preview-watermark-wrap">
+                        <div class="pf-preview-word">PREVIEW</div>
+                        <div class="pf-preview-sub" id="pf-preview-sub">LOCKED SKIN &mdash; NOT OBTAINED</div>
+                    </div>
+                    <div class="pf-preview-actions">
+                        <button id="pf-watch-ad-trial-btn" class="pf-preview-ad-btn" type="button">&#9654; WATCH AD &middot; TRY FOR 1 MATCH</button>
+                        <button id="pf-goto-skin-case-btn" class="pf-preview-case-btn hidden" type="button">OPEN EXCLUSIVE CRATE</button>
+                        <button id="pf-exit-preview-btn" class="pf-preview-exit-btn" type="button">EXIT PREVIEW</button>
+                    </div>
+                </div>
+
+                <div class="pf-viewer-hint" id="pf-viewer-hint">Click any attachment box to customize &amp; zoom &bull; Drag to rotate &bull; Scroll to zoom</div>
+            </div>
+
+            <!-- Right: Authentic Cyan PF Weapon Stats Card -->
+            <div class="pf-stats-card" id="pf-stats-card">
+                <div class="pf-card-head">
+                    <div class="pf-card-title" id="pf-card-title">M4A1</div>
+                </div>
+
+                <!-- Equipped attachment readouts -->
+                <div class="pf-card-attachments">
+                    <div class="pf-att-row"><span>KILLS</span><b id="pf-stat-kills">279</b></div>
+                    <div class="pf-att-row"><span>OPTICS</span><b id="pf-stat-optics">IRON SIGHTS</b></div>
+                    <div class="pf-att-row"><span>BARREL</span><b id="pf-stat-barrel">STANDARD FLASH HIDER</b></div>
+                    <div class="pf-att-row"><span>OTHER</span><b id="pf-stat-other">STANDARD STOCK</b></div>
+                    <div class="pf-att-row"><span>AMMO</span><b id="pf-stat-ammo">DEFAULT</b></div>
+                </div>
+
+                <!-- Authentic Damage Drop-off Canvas Graph -->
+                <div class="pf-damage-graph-container">
+                    <div class="pf-graph-meta">
+                        <span id="pf-graph-damage-max">34.00</span>
+                        <span id="pf-graph-damage-min">22.00</span>
+                    </div>
+                    <canvas id="pf-damage-canvas" width="280" height="85"></canvas>
+                    <div class="pf-graph-dist-labels">
+                        <span>0m</span>
+                        <span id="pf-dist-r0">30m</span>
+                        <span id="pf-dist-r1">105m</span>
+                        <span>150m</span>
+                    </div>
+                </div>
+
+                <!-- Accuracy Progress Bars -->
+                <div class="pf-card-bars">
+                    <div class="pf-bar-row">
+                        <span>ACCURACY</span>
+                        <div class="pf-bar-track"><div id="pf-bar-acc" class="pf-bar-fill" style="width: 78%;"></div></div>
+                    </div>
+                    <div class="pf-bar-row">
+                        <span>HIP ACCURACY</span>
+                        <div class="pf-bar-track"><div id="pf-bar-hip" class="pf-bar-fill" style="width: 60%;"></div></div>
+                    </div>
+                    <div class="pf-bar-row">
+                        <span>SIGHT ACCURACY</span>
+                        <div class="pf-bar-track"><div id="pf-bar-sight" class="pf-bar-fill" style="width: 86%;"></div></div>
+                    </div>
+                </div>
+
+                <!-- Specifications Grid -->
+                <div class="pf-card-specs">
+                    <div class="pf-spec-row"><span>AMMO CAPACITY</span><b id="pf-spec-ammo">30 / 120</b></div>
+                    <div class="pf-spec-row"><span>FIRERATE</span><b id="pf-spec-rpm">800 RPM</b></div>
+                    <div class="pf-spec-row"><span>FIRE MODES</span><b id="pf-spec-modes">[ AUTO ] | SEMI</b></div>
+                    <div class="pf-spec-row"><span>MUZZLE VELOCITY</span><b id="pf-spec-velocity">2800 studs/s</b></div>
+                    <div class="pf-spec-row"><span>PENETRATION</span><b id="pf-spec-pen">1.45 studs</b></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar -->
+        <div class="pf-loadout-bottom">
+            <button id="btn-back-loadout" class="pf-btn-cyan">Back to Menu</button>
+            <button id="btn-loadout-cases" class="pf-btn-amber" type="button">CASES &amp; INVENTORY</button>
+        </div>
+    </div>
+
+    <!-- Tactical Utility Icon Sprite + Remaining Gameplay Overlays (#hud) -->
+    <div id="hud" class="hidden">
+
+        <!-- Sniper & Tactical Scope Overlay (ballistic & integral reticles) -->
+        <div id="sniper-scope">
+            <div class="scope-lens">
+                <div class="scope-ch scope-ch-h"></div>
+                <div class="scope-ch scope-ch-v"></div>
+                <div class="scope-dots scope-dots-h"></div>
+                <div class="scope-dots scope-dots-v"></div>
+                <!-- AUG 3x Integrated Donut Reticle -->
+                <div class="scope-aug-reticle">
+                    <div class="aug-ring-outer"></div>
+                    <div class="aug-ring-donut"></div>
+                    <div class="aug-dot"></div>
+                    <div class="aug-stadia aug-stadia-left"></div>
+                    <div class="aug-stadia aug-stadia-right"></div>
+                    <div class="aug-stadia aug-stadia-top"></div>
+                    <div class="aug-stadia aug-stadia-bottom">
+                        <span class="aug-bdc-tick tick-300"></span>
+                        <span class="aug-bdc-tick tick-400"></span>
+                        <span class="aug-bdc-tick tick-500"></span>
+                    </div>
+                    <div class="aug-scope-label aug-label-top">STEYR OPTIC 3.0X · 5.56 NATO</div>
+                    <div class="aug-scope-label aug-label-bottom">MIL-SPEC 300M ZERO · DONUT RETICLE</div>
+                </div>
+            </div>
+            <div class="breath"><div id="breath-prompt" class="breath-prompt"></div><div class="breath-track"><div id="breath-bar"></div></div></div>
+        </div>
+
+        <!-- World-space floating damage numbers container -->
+        <div id="popups-container"></div>
+
+        <!-- Stacked Kill / XP Feed Pop-up -->
+        <div id="xp-feed" class="xp-feed"></div>
+
+        <!-- Killstreak Milestone Banner -->
+        <div id="killstreak-banner" class="killstreak-banner hidden">
+            <div class="ks-badge">KILLSTREAK MILESTONE</div>
+            <div class="ks-title" id="ks-title">5 KILLSTREAK!</div>
+            <div class="ks-sub" id="ks-sub">ALL UTILITIES REPLENISHED (1/2)</div>
+        </div>
+
+        <!-- Active Buffs Indicator (Adrenaline Rush, Golden Apple Absorption) -->
+        <div id="active-buffs-hud" class="active-buffs-hud">
+            <div id="buff-adrenaline" class="buff-pill buff-pill-adrenaline hidden">
+                <span class="buff-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#pf-i-syringe"></use></svg></span>
+                <span class="buff-name">ADRENALINE</span>
+                <span id="buff-adrenaline-timer" class="buff-val">12.0s</span>
+                <span class="buff-fill" aria-hidden="true"></span>
+            </div>
+            <div id="buff-golden-apple" class="buff-pill buff-pill-gapple hidden">
+                <span class="buff-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#pf-i-golden_apple"></use></svg></span>
+                <span class="buff-name">OVERHEAL</span>
+                <span id="buff-gapple-val" class="buff-val">135 HP</span>
+                <span class="buff-fill" aria-hidden="true"></span>
+            </div>
+        </div>
+
+        <!-- Top-Left: Rotating minimap + movement ability cooldowns -->
+        <div id="minimap">
+            <canvas id="minimap-canvas"></canvas>
+            <div class="move-cooldowns">
+                <span id="cd-slide" class="ready">SLIDE READY</span>
+                <span id="cd-dive" class="ready">DIVE READY</span>
+            </div>
+        </div>
+
+        <!-- Top-Right: Elimination Feed (BR mode) -->
+        <div id="kill-feed" class="kill-feed"></div>
+
+        <!-- Utility status toast (bottom-centre) -->
+        <div id="utility-toast" class="utility-toast" data-tone="info" role="status" aria-live="polite"></div>
+
+        <!-- Frag Grenade Cooking / Ready Indicator -->
+        <div id="frag-cook-hud" class="frag-cook-hud hidden">
+            <div id="frag-cook-label" class="frag-cook-label">FRAG READY — [R] COOK · RELEASE [LMB]</div>
+            <div class="frag-cook-track">
+                <div id="frag-cook-fill" class="frag-cook-fill"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Post-Match Scoreboard & 30s Next Map/Mode Voting -->
+    <div id="post-match-modal" class="pm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pm-outcome-title">
+        <div class="pm-shell pm-victory" id="pm-shell">
+            <div class="pm-header">
+                <div class="pm-header-left">
+                    <div id="pm-mode-badge" class="pm-mode-badge">TEAM DEATHMATCH · MATCH COMPLETE</div>
+                    <h1 id="pm-outcome-title" class="pm-outcome-title">VICTORY</h1>
+                    <div id="pm-outcome-sub" class="pm-outcome-sub">PHANTOMS WIN · DOWNTOWN CITY</div>
+                </div>
+                <div class="pm-timer-box" id="pm-timer-box">
+                    <div class="pm-timer-top">
+                        <span class="pm-timer-label" id="pm-timer-label">NEXT MATCH IN</span>
+                        <span class="pm-timer-sec" id="pm-timer-sec">30s</span>
+                    </div>
+                    <div class="pm-timer-track">
+                        <div class="pm-timer-fill" id="pm-timer-fill"></div>
+                    </div>
+                    <div class="pm-timer-hint" id="pm-timer-hint">VOTE FOR THE NEXT MAP &amp; MODE</div>
+                </div>
+            </div>
+
+            <div class="pm-body">
+                <section class="pm-scoreboard-panel">
+                    <div id="pm-br-killer-card" class="pm-br-killer-card hidden">
+                        <span class="pm-br-killer-kicker">ELIMINATED BY</span>
+                        <span id="pm-br-killer-name" class="pm-br-killer-name">—</span>
+                        <span id="pm-br-killer-meta" class="pm-br-killer-meta">—</span>
+                    </div>
+                    <div class="pm-panel-head">
+                        <span class="pm-panel-title">FINAL SCOREBOARD</span>
+                        <span class="pm-panel-meta" id="pm-sb-meta">PHANTOMS 0 · GHOSTS 0</span>
+                    </div>
+                    <div class="pm-summary-stats">
+                        <div class="pm-stat-tile">
+                            <span class="pm-stat-lbl" id="pm-stat-1-lbl">FINAL SCORE</span>
+                            <span class="pm-stat-val" id="pm-stat-1-val">0 - 0</span>
+                        </div>
+                        <div class="pm-stat-tile">
+                            <span class="pm-stat-lbl" id="pm-stat-2-lbl">YOUR KILLS</span>
+                            <span class="pm-stat-val" id="pm-stat-2-val">0</span>
+                        </div>
+                        <div class="pm-stat-tile">
+                            <span class="pm-stat-lbl" id="pm-stat-3-lbl">YOUR K / D</span>
+                            <span class="pm-stat-val" id="pm-stat-3-val">0.00</span>
+                        </div>
+                        <div class="pm-stat-tile">
+                            <span class="pm-stat-lbl" id="pm-stat-4-lbl">DURATION</span>
+                            <span class="pm-stat-val" id="pm-stat-4-val">0m 0s</span>
+                        </div>
+                    </div>
+                    <div class="pm-table-wrap">
+                        <table class="pm-table">
+                            <thead id="pm-sb-head">
+                                <tr><th>#</th><th>OPERATOR</th><th>FACTION</th><th>K</th><th>D</th><th>K/D</th><th>SCORE</th></tr>
+                            </thead>
+                            <tbody id="pm-sb-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="pm-vote-panel">
+                    <div class="pm-panel-head">
+                        <span class="pm-panel-title">NEXT MAP &amp; MODE VOTE</span>
+                        <span class="pm-panel-meta" id="pm-vote-meta">3 CHOICES · PRESS 1–3 OR CLICK</span>
+                    </div>
+                    <div id="pm-vote-grid" class="pm-vote-grid"></div>
+                </section>
+            </div>
+
+            <div class="pm-footer">
+                <div class="pm-leading-readout" id="pm-leading-readout">LEADING: —</div>
+                <div class="pm-footer-actions">
+                    <button id="btn-pm-spectate" class="pm-btn pm-btn-spectate hidden" type="button">SPECTATE</button>
+                    <button id="btn-pm-skip" class="pm-btn pm-btn-primary hidden" type="button">DEPLOY NOW</button>
+                    <button id="btn-pm-menu" class="pm-btn pm-btn-ghost" type="button">MAIN MENU</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen Edge Damage Vignette & Tactical Overlays
+         All overlays: pointer-events none, z-index below #hud (10), no layout
+         impact. Opacity is driven inline by game.js; CSS only animates cheap
+         compositor-friendly layers (never animates backdrop-filter). -->
+    <div id="hit-flash" class="hit-flash" aria-hidden="true"></div>
+    <div id="flashbang-overlay" class="flashbang-overlay" aria-hidden="true"></div>
+    <div id="smoke-overlay" class="smoke-overlay" aria-hidden="true"></div>
+    <div id="fire-overlay" class="fire-overlay" aria-hidden="true"></div>
+    <div id="adrenaline-overlay" class="adrenaline-overlay" aria-hidden="true"></div>
+    <div id="golden-apple-overlay" class="golden-apple-overlay" aria-hidden="true"></div>
+    <div id="heal-flash" class="heal-flash" aria-hidden="true"></div>
+    <div id="underwater-overlay" class="underwater-overlay" aria-hidden="true"></div>
+
+    <!-- Rewarded Ad Modal (1-Match Skin Trial) -->
+    <div id="pf-ad-modal" class="pf-ad-modal hidden">
+        <div class="pf-ad-card">
+            <div class="pf-ad-header">
+                <span class="pf-ad-tag">REWARDED AD // 1-MATCH SKIN TRIAL</span>
+                <button id="pf-ad-cancel-btn" class="pf-ad-cancel-btn" type="button">CANCEL</button>
+            </div>
+            <div class="pf-ad-screen">
+                <div class="pf-ad-visual">
+                    <div class="pf-ad-badge">SPONSORED TRANSMISSION</div>
+                    <h3 id="pf-ad-skin-title">BERYL M762 | 8-BIT</h3>
+                    <p id="pf-ad-desc">Watch until the timer finishes to unlock and equip this skin for 1 full match.</p>
+                    <div class="pf-ad-timer-ring" id="pf-ad-timer-text">5s</div>
+                </div>
+                <div class="pf-ad-progress-track"><div class="pf-ad-progress-fill" id="pf-ad-progress-fill"></div></div>
+            </div>
+            <div class="pf-ad-footer">
+                <span class="pf-ad-note" id="pf-ad-status">Playing advertisement...</span>
+                <button id="pf-ad-claim-btn" class="pf-ad-claim-btn" type="button" disabled>WAIT 5s...</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        if (typeof THREE !== 'undefined' && THREE.Triangle && !THREE.Triangle.getInterpolation) {
+            THREE.Triangle.getInterpolation = function (point, p1, p2, p3, v1, v2, v3, target) {
+                if (typeof THREE.Triangle.getUV === 'function') {
+                    return THREE.Triangle.getUV(point, p1, p2, p3, v1, v2, v3, target);
+                }
+                const _b = new THREE.Vector3();
+                if (typeof THREE.Triangle.getBarycoord === 'function' && THREE.Triangle.getBarycoord(point, p1, p2, p3, _b)) {
+                    if (target) {
+                        target.setScalar(0);
+                        target.addScaledVector(v1, _b.x);
+                        target.addScaledVector(v2, _b.y);
+                        target.addScaledVector(v3, _b.z);
+                    }
+                    return target;
+                }
+                return target;
+            };
+        }
+        if (typeof window !== 'undefined' && !window.gameSettings) {
+            try {
+                var _savedSettings = localStorage.getItem('pf3d_settings');
+                var _parsedSettings = _savedSettings ? JSON.parse(_savedSettings) : null;
+                window.gameSettings = {
+                    fov: (_parsedSettings && typeof _parsedSettings.fov === 'number') ? _parsedSettings.fov : 78,
+                    volume: (_parsedSettings && typeof _parsedSettings.volume === 'number') ? _parsedSettings.volume : 1.0,
+                    sensitivity: (_parsedSettings && typeof _parsedSettings.sensitivity === 'number') ? _parsedSettings.sensitivity : 1.0,
+                    daylightCycle: (_parsedSettings && typeof _parsedSettings.daylightCycle === 'boolean') ? _parsedSettings.daylightCycle : true,
+                    renderDistance: (_parsedSettings && typeof _parsedSettings.renderDistance === 'number') ? _parsedSettings.renderDistance : 260
+                };
+            } catch (e) {
+                window.gameSettings = { fov: 78, volume: 1.0, sensitivity: 1.0, daylightCycle: true, renderDistance: 260 };
+            }
+        }
+    </script>
+    <script src="assetBase.js"></script>
+    <script src="three-mesh-bvh.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="DRACOLoader.js"></script>
+    <script src="meshopt_decoder.js"></script>
+    <script src="assetLoader.js"></script>
+    <script src="uiAnimations.js"></script>
+    <script src="audio.js?v=br_v12"></script>
+    <script src="utilitiesFX.js?v=br_v11"></script>
+    <script src="gunsLoad.js?v=br_v14"></script>
+    <script src="game.js?v=br_v18"></script>
+    <script src="cases.js?v=case_v2"></script>
+    <script src="brData.js?v=br_v11"></script>
+    <script src="brLoot.js?v=br_v11"></script>
+    <script src="brBots.js?v=br_v11"></script>
+    <script src="brAudio.js?v=br_v11"></script>
+    <script src="pubgInventory.js?v=br_v11"></script>
+    <script src="battleRoyale.js?v=br_v13"></script>
+    <!-- Heroic 12-Player 1v1 Card Arena Mode -->
+    <script src="heroic/heroicData.js?v=hx_v5"></script>
+    <script src="heroic/heroicStats.js?v=hx_v3"></script>
+    <script src="heroic/heroicSkills.js?v=hx_v3"></script>
+    <script src="heroic/heroicTelemetry.js?v=hx_v3"></script>
+    <script src="heroic/heroicArenas.js?v=hx_v5"></script>
+    <script src="heroic/heroicEngine.js?v=hx_v4"></script>
+    <script src="ui/heroic/heroicOverlay.js?v=hx_v4"></script>
+    <!-- Multiplayer: config.js resolves backendUrl and loads socket.io client from backend -->
+    <script src="config.js?v=hub_v1"></script>
+    <script src="webrtc_peer.js"></script>
+    <script src="multiplayer.js?v=hub_v2"></script>
+    <div id="mp-hud" class="mp-hud"></div>
+    <script type="module" src="ui/bootstrap.js"></script>
+
+</body>
+</html>

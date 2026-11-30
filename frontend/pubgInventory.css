@@ -1,0 +1,952 @@
+/* ============================================================================
+   PUBG SURVIVOR INVENTORY SYSTEM & UI STYLESHEET
+   Authentic Tactical HUD remade for PlayerUnknown's Battlegrounds style
+   - Real 3D GLB Weapon Previews (Three.js WebGL)
+   - 2 Weapon Slots, 1 Melee Slot, 1 Utility Slot
+   - Accurate EMPTY state when no weapon is equipped
+   - Zero-flicker backpack item hover actions
+   - Clean tactical Equipment & Armor panel
+   ============================================================================ */
+
+#br-inventory-screen.pubg-inventory {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    color: #FFFFFF;
+}
+
+#br-inventory-screen.hidden {
+    display: none !important;
+}
+
+/* Atmospheric Backdrop */
+.pubg-inv-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 7, 10, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+/* Central Shell / Frame */
+.pubg-inv-shell {
+    position: relative;
+    z-index: 10;
+    width: 95vw;
+    max-width: 1440px;
+    height: 92vh;
+    max-height: 880px;
+    display: flex;
+    flex-direction: column;
+    pointer-events: auto;
+}
+
+/* ----------------------------------------------------------------------------
+   HEADER BAR
+   ---------------------------------------------------------------------------- */
+.pubg-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 12px 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pubg-header-left {
+    display: flex;
+    align-items: flex-end;
+    gap: 32px;
+}
+
+.pubg-title {
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 2.5px;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    line-height: 1;
+}
+
+.pubg-tabs {
+    display: flex;
+    gap: 22px;
+}
+
+.pubg-tab-btn {
+    background: none;
+    border: none;
+    font-size: 14px;
+    font-weight: 700;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 4px 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    position: relative;
+    transition: color 0.15s ease;
+}
+
+.pubg-tab-btn:hover {
+    color: #e2e8f0;
+}
+
+.pubg-tab-btn.active {
+    color: #ffffff;
+}
+
+.pubg-tab-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #00FFC8;
+}
+
+.pubg-header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
+
+.pubg-cap-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.pubg-cap-lbl {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #94a3b8;
+}
+
+.pubg-cap-track {
+    width: 160px;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pubg-cap-bar {
+    height: 100%;
+    background: #f8fafc;
+    transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.25s ease;
+}
+
+.pubg-cap-num {
+    font-size: 13px;
+    font-weight: 800;
+    color: #f1f5f9;
+    font-variant-numeric: tabular-nums;
+    min-width: 65px;
+}
+
+.pubg-close-btn {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 5px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pubg-close-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* ----------------------------------------------------------------------------
+   3-COLUMN MAIN LAYOUT
+   ---------------------------------------------------------------------------- */
+.pubg-main-grid {
+    display: grid;
+    grid-template-columns: 310px 320px 1fr;
+    gap: 20px;
+    flex: 1;
+    min-height: 0;
+    padding-top: 16px;
+}
+
+/* ----------------------------------------------------------------------------
+   LEFT COLUMN: ITEMS & VICINITY
+   ---------------------------------------------------------------------------- */
+.pubg-col-left {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+.pubg-sub-box {
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 18, 24, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.pubg-vicinity-box {
+    max-height: 38%;
+    flex: 0 1 auto;
+}
+
+.pubg-vicinity-box.hidden {
+    display: none;
+}
+
+.pubg-pack-box {
+    flex: 1;
+    min-height: 0;
+}
+
+.pubg-sub-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: #94a3b8;
+    background: rgba(0, 0, 0, 0.45);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pubg-take-all-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    padding: 3px 8px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pubg-take-all-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.pubg-items-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pubg-items-scroll::-webkit-scrollbar {
+    width: 4px;
+}
+
+.pubg-items-scroll::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.pubg-items-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+}
+
+.pubg-items-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.4);
+}
+
+.pubg-empty-hint {
+    padding: 24px 12px;
+    text-align: center;
+    color: #64748b;
+    font-size: 12px;
+    font-style: italic;
+}
+
+/* Item Rows with Anti-Flicker Transitions */
+.pubg-item-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 48px;
+    background: rgba(24, 30, 40, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 3px;
+    padding: 0 10px;
+    gap: 10px;
+    cursor: grab;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.pubg-item-row:hover {
+    background: rgba(38, 48, 64, 0.9);
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.pubg-item-row.dragging {
+    opacity: 0.4;
+}
+
+.pubg-row-thumb {
+    width: 40px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pubg-svg-icon {
+    width: 38px;
+    height: 30px;
+    display: block;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+}
+
+.pubg-row-name {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pubg-row-count {
+    font-size: 17px;
+    font-weight: 900;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+    padding-left: 8px;
+    transition: opacity 0.12s ease;
+}
+
+/* Action Buttons (Flicker-Free: smoothly transitions opacity without layout shift) */
+.pubg-row-hover-acts {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+    z-index: 10;
+}
+
+.pubg-item-row:hover .pubg-row-hover-acts {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.pubg-item-row:hover .pubg-row-count {
+    opacity: 0;
+}
+
+.pubg-btn-use,
+.pubg-btn-attach,
+.pubg-btn-drop,
+.pubg-btn-take {
+    background: rgba(12, 13, 18, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 4px 8px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.pubg-btn-use:hover {
+    background: #00FFC8;
+    color: #05070A;
+    border-color: #00FFC8;
+}
+
+.pubg-btn-attach:hover {
+    background: #00FFC8;
+    color: #05070A;
+    border-color: #00FFC8;
+}
+
+.pubg-btn-drop:hover {
+    background: #FF3B4E;
+    color: #ffffff;
+    border-color: #FF3B4E;
+}
+
+.pubg-btn-take:hover {
+    background: #FFFFFF;
+    color: #05070A;
+    border-color: #FFFFFF;
+}
+
+/* ----------------------------------------------------------------------------
+   CENTER COLUMN: EQUIPMENT & ARMOR PANEL
+   ---------------------------------------------------------------------------- */
+.pubg-col-center {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.pubg-equip-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.pubg-gear-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.pubg-gear-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: rgba(22, 28, 38, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    padding: 12px 14px;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pubg-gear-card:hover {
+    border-color: rgba(255, 255, 255, 0.32);
+    background: rgba(30, 40, 55, 0.85);
+}
+
+.pubg-gear-card.empty {
+    opacity: 0.55;
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.15);
+}
+
+.pubg-gear-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.pubg-gear-type {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: #94a3b8;
+    text-transform: uppercase;
+}
+
+.pubg-gear-lvl {
+    font-size: 11px;
+    font-weight: 900;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 6px;
+    border-radius: 2px;
+}
+
+.pubg-badge-dura {
+    font-size: 11px;
+    font-weight: 900;
+    color: #22c55e;
+    background: rgba(34, 197, 94, 0.15);
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+.pubg-gear-body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.pubg-gear-icon {
+    width: 46px;
+    height: 46px;
+    background: rgba(10, 14, 20, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #cbd5e1;
+    flex-shrink: 0;
+}
+
+.pubg-gear-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: hidden;
+}
+
+.pubg-gear-name {
+    font-size: 14px;
+    font-weight: 800;
+    color: #f1f5f9;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pubg-gear-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: #94a3b8;
+}
+
+/* ----------------------------------------------------------------------------
+   RIGHT COLUMN: 2 WEAPON SLOTS, 1 MELEE, 1 UTILITY
+   ---------------------------------------------------------------------------- */
+.pubg-col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+}
+
+/* Weapon Cards */
+.pubg-wep-card {
+    background: rgba(18, 24, 34, 0.70);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    position: relative;
+}
+
+.pubg-wep-card:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(26, 34, 48, 0.80);
+}
+
+.pubg-wep-card.active {
+    border-color: rgba(234, 179, 8, 0.85);
+    background: rgba(26, 34, 48, 0.85);
+    box-shadow: 0 0 16px rgba(234, 179, 8, 0.15);
+}
+
+/* EMPTY WEAPON SLOT STATE */
+.pubg-wep-card.empty {
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.10);
+    background: rgba(14, 18, 26, 0.40);
+    cursor: default;
+    box-shadow: none !important;
+}
+
+.pubg-wep-card.empty .pubg-wep-name {
+    color: #64748b;
+}
+
+.pubg-wep-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+.pubg-wep-tag-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pubg-wep-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 900;
+    color: #ffffff;
+}
+
+.pubg-wep-name {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: #ffffff;
+    text-transform: uppercase;
+}
+
+.pubg-wep-ammo-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.pubg-ammo-main {
+    font-size: 21px;
+    font-weight: 900;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+.pubg-ammo-sub {
+    font-size: 13px;
+    font-weight: 700;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+
+.pubg-ammo-type {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    margin-left: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* 3D Weapon Stage */
+.pubg-wep-stage {
+    position: relative;
+    height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.pubg-wep-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
+}
+
+.pubg-empty-slot-msg {
+    display: none;
+    position: absolute;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #475569;
+    text-transform: uppercase;
+}
+
+.pubg-wep-card.empty .pubg-empty-slot-msg,
+.pubg-aux-card.empty .pubg-empty-slot-msg {
+    display: block;
+}
+
+.pubg-wep-card.empty .pubg-wep-canvas,
+.pubg-aux-card.empty .pubg-aux-canvas {
+    display: none;
+}
+
+/* Attachment Slots */
+.pubg-att-slots-wrap {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.pubg-att-slot {
+    position: absolute;
+    pointer-events: auto;
+    width: 28px;
+    height: 28px;
+    background: rgba(10, 14, 20, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.pubg-att-slot:hover {
+    border-color: rgba(255, 255, 255, 0.65);
+    transform: scale(1.08);
+}
+
+.pubg-att-slot.equipped {
+    border-color: #22c55e;
+    background: rgba(34, 197, 94, 0.18);
+}
+
+/* Attachment positions on Slot 1 */
+#pubg-wep-primary .slot-scope { top: 4px; right: 125px; }
+#pubg-wep-primary .slot-muzzle { top: 44px; left: 10px; }
+#pubg-wep-primary .slot-grip { bottom: 6px; left: 150px; }
+#pubg-wep-primary .slot-mag { bottom: 6px; right: 180px; }
+#pubg-wep-primary .slot-stock { bottom: 8px; right: 18px; }
+
+/* Attachment positions on Slot 2 */
+#pubg-wep-secondary .slot-scope { top: 4px; right: 145px; }
+#pubg-wep-secondary .slot-muzzle { top: 44px; left: 10px; }
+#pubg-wep-secondary .slot-mag { bottom: 6px; right: 175px; }
+#pubg-wep-secondary .slot-stock { bottom: 8px; right: 18px; }
+
+/* ----------------------------------------------------------------------------
+   BOTTOM ROW: 1 MELEE SLOT & 1 UTILITY SLOT
+   ---------------------------------------------------------------------------- */
+.pubg-bottom-weps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+.pubg-aux-card {
+    background: rgba(18, 24, 34, 0.70);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+    height: 136px;
+    transition: all 0.15s ease;
+    position: relative;
+}
+
+.pubg-aux-card:hover {
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(26, 34, 48, 0.8);
+}
+
+.pubg-aux-card.active {
+    border-color: rgba(234, 179, 8, 0.85);
+    background: rgba(26, 34, 48, 0.85);
+    box-shadow: 0 0 14px rgba(234, 179, 8, 0.15);
+}
+
+.pubg-aux-card.empty {
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.10);
+    background: rgba(14, 18, 26, 0.40);
+    cursor: default;
+    box-shadow: none !important;
+}
+
+.pubg-aux-card.empty .pubg-wep-name {
+    color: #64748b;
+}
+
+.pubg-aux-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pubg-aux-body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.pubg-aux-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+}
+
+.pubg-throwable-count {
+    position: absolute;
+    bottom: 4px;
+    right: 8px;
+    font-size: 16px;
+    font-weight: 900;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* ----------------------------------------------------------------------------
+   CUSTOM DROP QUANTITY STEPPER (Anti-Flicker & Compact Tactical)
+   ---------------------------------------------------------------------------- */
+.pubg-qty-ctrl {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(10, 14, 20, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    height: 24px;
+    overflow: hidden;
+    vertical-align: middle;
+}
+
+.pubg-qty-step,
+.pubg-qty-quick {
+    background: transparent;
+    border: none;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 0 6px;
+    height: 100%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.pubg-qty-step:hover,
+.pubg-qty-quick:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.pubg-qty-quick {
+    border-left: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 10px;
+    padding: 0 5px;
+    color: #94a3b8;
+}
+
+.pubg-drop-qty {
+    width: 36px;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.45);
+    border: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.15);
+    border-right: 1px solid rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    text-align: center;
+    padding: 0 2px;
+    -moz-appearance: textfield;
+}
+
+.pubg-drop-qty::-webkit-outer-spin-button,
+.pubg-drop-qty::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.pubg-drop-qty:focus {
+    outline: 1px solid #00FFC8;
+    background: rgba(12, 13, 18, 0.96);
+}
+
+.pubg-vicinity-box.drag-over,
+.pubg-ground-scroll.drag-over {
+    border-color: #00FFC8 !important;
+    background: rgba(0, 255, 200, 0.1) !important;
+}
+
+.pubg-pack-box.drag-over,
+.pubg-pack-scroll.drag-over {
+    border-color: #00FFC8 !important;
+    background: rgba(0, 255, 200, 0.1) !important;
+}
+
+/* Dragging and Drop Targets */
+.pubg-inventory.is-dragging .pubg-gear-card *,
+.pubg-inventory.is-dragging .pubg-wep-card *,
+.pubg-inventory.is-dragging .pubg-aux-card *,
+.pubg-inventory.is-dragging .pubg-equip-panel *,
+.pubg-inventory.is-dragging .pubg-col-right * {
+    pointer-events: none !important;
+}
+
+/* Allow attachment slots to receive drag events and be drop targets */
+.pubg-inventory.is-dragging .pubg-att-slots-wrap,
+.pubg-inventory.is-dragging .pubg-att-slot {
+    pointer-events: auto !important;
+}
+
+.pubg-inventory.is-dragging .pubg-att-slot * {
+    pointer-events: none !important;
+}
+
+.pubg-gear-card[draggable="true"],
+.pubg-wep-card[draggable="true"],
+.pubg-aux-card[draggable="true"],
+.pubg-att-slot[draggable="true"] {
+    cursor: grab;
+}
+
+.pubg-gear-card.dragging,
+.pubg-wep-card.dragging,
+.pubg-aux-card.dragging,
+.pubg-att-slot.dragging {
+    opacity: 0.45;
+    cursor: grabbing;
+}
+
+.pubg-att-slot.dragging {
+    opacity: 0.35;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+}
+
+.pubg-gear-card.drag-over,
+.pubg-wep-card.drag-over,
+.pubg-aux-card.drag-over {
+    border-color: #00FFC8 !important;
+    background: rgba(0, 255, 200, 0.14) !important;
+    box-shadow: 0 0 18px rgba(0, 255, 200, 0.28) !important;
+    outline: 2px solid #00FFC8 !important;
+}
+
+.pubg-att-slot.drag-over {
+    border-color: #00FFC8 !important;
+    background: rgba(0, 255, 200, 0.28) !important;
+    box-shadow: 0 0 14px rgba(0, 255, 200, 0.5) !important;
+    transform: scale(1.22) !important;
+    outline: 2px solid #00FFC8 !important;
+    z-index: 20;
+}
+
+.pubg-equip-panel.drag-over,
+.pubg-col-right.drag-over {
+    outline: 2px dashed rgba(0, 255, 200, 0.55) !important;
+    background: rgba(0, 255, 200, 0.05) !important;
+}

@@ -56,14 +56,14 @@
 
     const VERSION = '2.0.0';
 
-    const UTIL_IDS = ['grenade', 'smoke', 'molotov', 'flashbang', 'medkit', 'syringe', 'golden_apple', 'ammobox', 'rpg'];
+    const UTIL_IDS = ['grenade', 'smoke', 'molotov', 'flashbang', 'medkit', 'syringe', 'golden_apple', 'ammobox', 'jumppad', 'rpg'];
     const MODEL_MANIFEST_URL = 'models/utilities/manifest.json';
     const MODEL_DIR = 'models/utilities/';
 
     /* Utility model target sizes (max dimension, metres). */
     const MODEL_SIZE = {
         grenade: 0.20, smoke: 0.24, molotov: 0.27, flashbang: 0.22,
-        medkit: 0.36, syringe: 0.30, golden_apple: 0.25, ammobox: 0.38, rpg: 0.64
+        medkit: 0.36, syringe: 0.30, golden_apple: 0.25, ammobox: 0.38, jumppad: 0.38, rpg: 0.64
     };
 
     /* ------------------------------------------------------------------ */
@@ -71,18 +71,18 @@
     /* ------------------------------------------------------------------ */
     const QUALITY_PROFILES = {
         low: {
-            particles: 340, smoke: 4, fire: 3, explosions: 3, decals: 12,
-            smokeInitial: 24, smokeRate: 0.105, smokePuffSize: 1.0,
+            particles: 550, smoke: 4, fire: 3, explosions: 3, decals: 12,
+            smokeInitial: 80, smokeRate: 0.035, smokePuffSize: 1.85,
             explosionScale: 0.62, auraRate: 0.11, maxTrails: 3
         },
         medium: {
-            particles: 640, smoke: 6, fire: 4, explosions: 4, decals: 18,
-            smokeInitial: 30, smokeRate: 0.085, smokePuffSize: 1.0,
+            particles: 850, smoke: 6, fire: 4, explosions: 4, decals: 18,
+            smokeInitial: 110, smokeRate: 0.025, smokePuffSize: 2.1,
             explosionScale: 0.82, auraRate: 0.09, maxTrails: 4
         },
         high: {
-            particles: 900, smoke: 6, fire: 4, explosions: 4, decals: 20,
-            smokeInitial: 38, smokeRate: 0.06, smokePuffSize: 1.0,
+            particles: 1100, smoke: 6, fire: 4, explosions: 4, decals: 20,
+            smokeInitial: 140, smokeRate: 0.018, smokePuffSize: 2.3,
             explosionScale: 1.0, auraRate: 0.08, maxTrails: 4
         }
     };
@@ -107,7 +107,7 @@
 
     let _perfAccum = 0, _perfFrames = 0, _perfTimer = 0, _upgradeTimer = 0;
 
-    const MAX_PARTICLES = 900;
+    const MAX_PARTICLES = 1200; // baseline 900 capacity pool
     const pPool = [];
     const pFree = [];
     const pActive = [];
@@ -169,9 +169,9 @@
 
     function _blob(ctx, x, y, r, alpha) {
         const g = _radial(ctx, x, y, r, [
-            [0, _rgba(255, 255, 255, alpha)],
-            [0.45, _rgba(255, 255, 255, alpha * 0.72)],
-            [0.75, _rgba(255, 255, 255, alpha * 0.26)],
+            [0, _rgba(255, 255, 255, Math.min(1, alpha * 1.0))],
+            [0.52, _rgba(255, 255, 255, Math.min(1, alpha * 0.92))],
+            [0.82, _rgba(255, 255, 255, alpha * 0.45)],
             [1, _rgba(255, 255, 255, 0)]
         ]);
         ctx.fillStyle = g;
@@ -218,27 +218,64 @@
     }
 
     function dFlame(ctx, s) {
-        ctx.translate(s / 2, s * 0.54);
+        ctx.save();
+        ctx.translate(s * 0.5, s * 0.52);
+
+        // 1. Organic outer flame silhouette with multiple licking tendrils
         ctx.beginPath();
-        ctx.moveTo(0, -s * 0.5);
-        ctx.bezierCurveTo(s * 0.24, -s * 0.2, s * 0.26, s * 0.18, 0, s * 0.44);
-        ctx.bezierCurveTo(-s * 0.26, s * 0.18, -s * 0.24, -s * 0.2, 0, -s * 0.5);
+        ctx.moveTo(-s * 0.22, s * 0.40);
+        ctx.bezierCurveTo(-s * 0.38, s * 0.18, -s * 0.32, -s * 0.05, -s * 0.18, -s * 0.16);
+        ctx.bezierCurveTo(-s * 0.12, -s * 0.08, -s * 0.18, -s * 0.28, -s * 0.05, -s * 0.46);
+        ctx.bezierCurveTo(-s * 0.01, -s * 0.48, s * 0.04, -s * 0.48, s * 0.07, -s * 0.42);
+        ctx.bezierCurveTo(s * 0.14, -s * 0.32, s * 0.26, -s * 0.22, s * 0.22, -s * 0.08);
+        ctx.bezierCurveTo(s * 0.35, s * 0.08, s * 0.30, s * 0.26, s * 0.20, s * 0.40);
+        ctx.bezierCurveTo(s * 0.10, s * 0.45, -s * 0.10, s * 0.45, -s * 0.22, s * 0.40);
         ctx.closePath();
-        ctx.clip();
-        const flameGrad = ctx.createLinearGradient(0, -s * 0.5, 0, s * 0.46);
-        flameGrad.addColorStop(0, _rgba(255, 255, 255, 0));
-        flameGrad.addColorStop(0.22, _rgba(255, 255, 255, 0.75));
-        flameGrad.addColorStop(0.55, _rgba(255, 255, 255, 0.95));
-        flameGrad.addColorStop(0.85, _rgba(255, 255, 255, 0.5));
-        flameGrad.addColorStop(1, _rgba(255, 255, 255, 0));
-        ctx.fillStyle = flameGrad;
-        ctx.fillRect(-s, -s, s * 2, s * 2);
-        ctx.fillStyle = _radial(ctx, 0, s * 0.12, s * 0.22, [
-            [0, _rgba(255, 255, 255, 1)],
-            [0.5, _rgba(255, 255, 255, 0.75)],
-            [1, _rgba(255, 255, 255, 0)]
+
+        // Fill with vertical multi-stop incandescent gradient
+        const gOuter = ctx.createLinearGradient(0, -s * 0.48, 0, s * 0.45);
+        gOuter.addColorStop(0, _rgba(255, 255, 255, 0));
+        gOuter.addColorStop(0.12, _rgba(255, 235, 180, 0.45));
+        gOuter.addColorStop(0.35, _rgba(255, 195, 120, 0.85));
+        gOuter.addColorStop(0.65, _rgba(255, 150, 60, 0.95));
+        gOuter.addColorStop(0.88, _rgba(255, 100, 20, 0.70));
+        gOuter.addColorStop(1, _rgba(255, 50, 0, 0));
+        ctx.fillStyle = gOuter;
+        ctx.fill();
+
+        // 2. High-intensity incandescent inner flame core
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.11, s * 0.36);
+        ctx.bezierCurveTo(-s * 0.18, s * 0.12, -s * 0.14, -s * 0.12, -s * 0.02, -s * 0.35);
+        ctx.bezierCurveTo(0.0, -s * 0.38, s * 0.03, -s * 0.38, s * 0.05, -s * 0.32);
+        ctx.bezierCurveTo(s * 0.10, -s * 0.14, s * 0.16, s * 0.10, s * 0.11, s * 0.36);
+        ctx.closePath();
+        const gCore = ctx.createLinearGradient(0, -s * 0.38, 0, s * 0.36);
+        gCore.addColorStop(0, _rgba(255, 255, 255, 0));
+        gCore.addColorStop(0.25, _rgba(255, 255, 250, 0.85));
+        gCore.addColorStop(0.60, _rgba(255, 255, 220, 0.95));
+        gCore.addColorStop(0.85, _rgba(255, 220, 140, 0.75));
+        gCore.addColorStop(1, _rgba(255, 180, 50, 0));
+        ctx.fillStyle = gCore;
+        ctx.fill();
+
+        // 3. Ultra-hot luminous combustion root at the base
+        ctx.fillStyle = _radial(ctx, 0, s * 0.18, s * 0.22, [
+            [0, _rgba(255, 255, 255, 1.0)],
+            [0.35, _rgba(255, 255, 240, 0.85)],
+            [0.65, _rgba(255, 220, 150, 0.45)],
+            [1, _rgba(255, 150, 50, 0)]
         ]);
-        ctx.fillRect(-s, -s, s * 2, s * 2);
+        ctx.fillRect(-s * 0.35, -s * 0.1, s * 0.7, s * 0.6);
+
+        // 4. Subtle turbulence cutouts along tendril folds for organic wispy texture
+        ctx.globalCompositeOperation = 'destination-out';
+        _blob(ctx, -s * 0.16, -s * 0.02, s * 0.045, 0.55);
+        _blob(ctx, s * 0.14, -s * 0.12, s * 0.040, 0.60);
+        _blob(ctx, s * 0.08, s * 0.14, s * 0.035, 0.45);
+        ctx.globalCompositeOperation = 'source-over';
+
+        ctx.restore();
     }
 
     function dFireball(ctx, s) {
@@ -475,15 +512,15 @@
         for (let i = 0; i < lobes; i++) {
             const a = (i / lobes) * Math.PI * 2 + Math.random() * 0.7;
             const d = randR(0, s * spread);
-            _blob(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d, randR(s * 0.12, s * 0.24), alpha);
+            _blob(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d, randR(s * 0.14, s * 0.28), alpha);
         }
-        _blob(ctx, c, c, s * randR(0.2, 0.27), alpha * 1.1);
+        _blob(ctx, c, c, s * randR(0.24, 0.32), Math.min(1, alpha * 1.15));
         if (ragged) {
             ctx.globalCompositeOperation = 'destination-out';
-            for (let i = 0; i < 8; i++) {
+            for (let i = 0; i < 4; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const d = randR(s * 0.16, s * 0.36);
-                _blob(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d, randR(s * 0.04, s * 0.09), 0.5);
+                const d = randR(s * 0.18, s * 0.34);
+                _blob(ctx, c + Math.cos(a) * d, c + Math.sin(a) * d, randR(s * 0.03, s * 0.06), 0.35);
             }
             ctx.globalCompositeOperation = 'source-over';
         }
@@ -628,8 +665,8 @@
         _drawCell(ac, S, CELL.flash, dFlash);
         _drawCell(ac, S, CELL.hot, dHot);
 
-        _drawCell(nc, S, NCELL.puff, function (c, s) { dPuff(c, s, 10, 0.2, 0.26, false); });
-        _drawCell(nc, S, NCELL.billow, function (c, s) { dPuff(c, s, 15, 0.26, 0.24, true); });
+        _drawCell(nc, S, NCELL.puff, function (c, s) { dPuff(c, s, 16, 0.24, 0.90, false); });
+        _drawCell(nc, S, NCELL.billow, function (c, s) { dPuff(c, s, 20, 0.30, 0.95, true); });
         _drawCell(nc, S, NCELL.dust, function (c, s) { dPuff(c, s, 8, 0.22, 0.2, false); });
         _drawCell(nc, S, NCELL.debris, dDebris);
         _drawCell(nc, S, NCELL.splinter, dSplinter);
@@ -874,6 +911,9 @@
         }
         for (let i = 0; i < 3; i++) {
             const l = new THREE.PointLight(0xffffff, 0, 14, 2);
+            l.layers.enable(typeof window !== 'undefined' && typeof window.PLAYER_POV_LAYER === 'number' ? window.PLAYER_POV_LAYER : 0);
+            l.layers.enable(typeof window !== 'undefined' && typeof window.GUN_VIEWMODEL_LAYER === 'number' ? window.GUN_VIEWMODEL_LAYER : 1);
+            if (typeof window !== 'undefined' && typeof window.registerSceneLight === 'function') window.registerSceneLight(l);
             l.position.set(0, -200 - i * 2, 0);
             l.name = 'UX_light_' + i;
             scene.add(l);
@@ -976,15 +1016,15 @@
         pReset();
         PD.x = x; PD.y = y; PD.z = z;
         PD.vx = vx; PD.vy = vy; PD.vz = vz;
-        PD.grav = -0.22;
-        PD.drag = 0.8;
+        PD.grav = -0.15;
+        PD.drag = 0.85;
         PD.life = life; PD.s0 = s0; PD.s1 = s1;
-        /* Light, slightly blue-grey smoke by default (shade ~0.75-0.85). */
-        PD.r = shade * 0.99; PD.gg = shade * 1.02; PD.bb = shade * 1.07;
-        PD.r2 = shade * 0.9; PD.gg2 = shade * 0.92; PD.bb2 = shade * 0.97;
-        PD.alpha0 = alpha; PD.fadeIn = fadeIn; PD.fadePow = 1.55;
-        PD.rot = Math.random() * Math.PI * 2; PD.rotVel = randR(-0.16, 0.16);
-        PD.aspect = randR(0.9, 1.18);
+        /* Dense, tactical grey smoke */
+        PD.r = shade * 0.95; PD.gg = shade * 0.98; PD.bb = shade * 1.02;
+        PD.r2 = shade * 0.88; PD.gg2 = shade * 0.90; PD.bb2 = shade * 0.94;
+        PD.alpha0 = Math.min(1, alpha * 1.05); PD.fadeIn = fadeIn; PD.fadePow = 1.05;
+        PD.rot = Math.random() * Math.PI * 2; PD.rotVel = randR(-0.12, 0.12);
+        PD.aspect = randR(0.92, 1.15);
         PD.batch = 1;
         PD.cu = NCELL_U[cell === undefined ? NCELL.puff : cell];
         PD.cv = NCELL_V[cell === undefined ? NCELL.puff : cell];
@@ -996,18 +1036,18 @@
         pReset();
         PD.x = x; PD.y = y; PD.z = z;
         PD.vx = vx; PD.vy = vy; PD.vz = vz;
-        PD.grav = -1.2; PD.drag = 1.2;
+        PD.grav = -1.4; PD.drag = 1.1;
         PD.life = life; PD.s0 = s0; PD.s1 = s1 * 0.85;
-        /* Bright additive fire: hot cores go yellow-white, edges stay orange. */
-        PD.r = hot ? 1.15 : 1.05; PD.gg = hot ? 1.04 : 0.58; PD.bb = hot ? 0.72 : 0.16;
-        PD.r2 = 0.9; PD.gg2 = 0.22; PD.bb2 = 0.01;
-        PD.alpha0 = alpha; PD.fadeIn = 0; PD.fadePow = 1.35;
-        /* Flames stay upright (tiny sway) instead of tumbling like petals. */
+        /* Bright additive fire: incandescent white-gold cores transition to deep orange & fiery ember soot */
+        PD.r = hot ? 1.28 : 1.14; PD.gg = hot ? 1.10 : 0.64; PD.bb = hot ? 0.76 : 0.14;
+        PD.r2 = 0.94; PD.gg2 = 0.20; PD.bb2 = 0.01;
+        PD.alpha0 = alpha; PD.fadeIn = 0.04; PD.fadePow = 1.25;
+        /* Flames stay upright with natural heat-waver sway */
         PD.rot = randR(-0.12, 0.12); PD.rotVel = randR(-0.35, 0.35);
-        PD.aspect = randR(0.56, 0.74);
+        PD.aspect = randR(0.48, 0.72);
         PD.batch = 0;
-        PD.cu = CELL_U[hot ? CELL.hot : CELL.flame];
-        PD.cv = CELL_V[hot ? CELL.hot : CELL.flame];
+        PD.cu = CELL_U[CELL.flame];
+        PD.cv = CELL_V[CELL.flame];
         return emitParticle();
     }
 
@@ -1519,10 +1559,14 @@
                 const metal = stdMat(0x9aa4af, 0.9, 0.22);
                 const dark = stdMat(0x39434d, 0.5, 0.45);
                 addMesh(g, new THREE.CylinderGeometry(0.026, 0.026, 0.185, 14), glass, 0, 0, 0);
-                addMesh(g, new THREE.CylinderGeometry(0.021, 0.021, 0.15, 12), fluid, 0, -0.012, 0);
-                addMesh(g, new THREE.CylinderGeometry(0.03, 0.03, 0.012, 14), metal, 0, 0.096, 0);
-                addMesh(g, new THREE.CylinderGeometry(0.008, 0.008, 0.085, 8), metal, 0, 0.143, 0);
-                addMesh(g, new THREE.BoxGeometry(0.052, 0.008, 0.052), metal, 0, 0.188, 0);
+                addMesh(g, new THREE.CylinderGeometry(0.021, 0.021, 0.15, 12), fluid, 0, -0.012, 0).name = 'fluid';
+                // Plunger assembly (ring + rod + thumb flange) grouped so the viewmodel can animate it.
+                const plunger = new THREE.Group();
+                plunger.name = 'plunger';
+                g.add(plunger);
+                addMesh(plunger, new THREE.CylinderGeometry(0.03, 0.03, 0.012, 14), metal, 0, 0.096, 0);
+                addMesh(plunger, new THREE.CylinderGeometry(0.008, 0.008, 0.085, 8), metal, 0, 0.143, 0);
+                addMesh(plunger, new THREE.BoxGeometry(0.052, 0.008, 0.052), metal, 0, 0.188, 0);
                 addMesh(g, new THREE.CylinderGeometry(0.012, 0.008, 0.022, 10), dark, 0, -0.104, 0);
                 addMesh(g, new THREE.CylinderGeometry(0.0022, 0.0008, 0.085, 6), metal, 0, -0.157, 0);
                 break;
@@ -1532,10 +1576,11 @@
                 const stemMat = stdMat(0x6a4a22, 0.05, 0.85);
                 const leafMat = stdMat(0x3f9a4a, 0.05, 0.55);
                 const apple = addMesh(g, new THREE.SphereGeometry(0.105, 18, 14), gold, 0, 0, 0);
+                apple.name = 'appleBody';
                 apple.scale.set(1, 0.96, 1);
                 addMesh(g, new THREE.SphereGeometry(0.037, 10, 8), gold, 0, 0.098, 0).scale.set(1.25, 0.55, 1.25);
-                addMesh(g, new THREE.CylinderGeometry(0.005, 0.008, 0.055, 7), stemMat, 0.006, 0.135, 0, 0, 0, 0.18);
-                addMesh(g, new THREE.BoxGeometry(0.045, 0.006, 0.024), leafMat, 0.033, 0.14, 0, 0, 0.3, -0.5);
+                addMesh(g, new THREE.CylinderGeometry(0.005, 0.008, 0.055, 7), stemMat, 0.006, 0.135, 0, 0, 0, 0.18).name = 'stem';
+                addMesh(g, new THREE.BoxGeometry(0.045, 0.006, 0.024), leafMat, 0.033, 0.14, 0, 0, 0.3, -0.5).name = 'leaf';
                 break;
             }
             case 'ammobox': {
@@ -1554,6 +1599,24 @@
                 for (let i = 0; i < 3; i++) {
                     addMesh(g, new THREE.CylinderGeometry(0.014, 0.014, 0.05, 10), brass, -0.06 + i * 0.06, 0.115, 0, Math.PI / 2, 0, 0);
                 }
+                break;
+            }
+            case 'jumppad': {
+                const baseMat = stdMat(0x1e293b, 0.4, 0.7);
+                const ringMat = stdMat(0x0284c7, 0.2, 0.8, { emissive: 0x0284c7, emissiveIntensity: 0.5 });
+                const padMat = stdMat(0x0f172a, 0.5, 0.6);
+                const chevronMat = stdMat(0x38bdf8, 0.1, 0.9, { emissive: 0x38bdf8, emissiveIntensity: 1.2 });
+                const warningMat = stdMat(0xfacc15, 0.3, 0.4);
+                addMesh(g, new THREE.CylinderGeometry(0.24, 0.26, 0.035, 16), baseMat, 0, 0.018, 0);
+                addMesh(g, new THREE.CylinderGeometry(0.23, 0.23, 0.012, 16), ringMat, 0, 0.038, 0);
+                addMesh(g, new THREE.CylinderGeometry(0.18, 0.18, 0.02, 16), padMat, 0, 0.042, 0);
+                for (let i = 0; i < 4; i++) {
+                    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+                    addMesh(g, new THREE.BoxGeometry(0.045, 0.045, 0.045), warningMat, Math.cos(ang) * 0.22, 0.022, Math.sin(ang) * 0.22);
+                }
+                addMesh(g, new THREE.BoxGeometry(0.022, 0.008, 0.12), chevronMat, 0, 0.052, 0);
+                addMesh(g, new THREE.BoxGeometry(0.020, 0.008, 0.06), chevronMat, -0.035, 0.052, -0.02, 0, -Math.PI / 4, 0);
+                addMesh(g, new THREE.BoxGeometry(0.020, 0.008, 0.06), chevronMat, 0.035, 0.052, -0.02, 0, Math.PI / 4, 0);
                 break;
             }
             case 'rpg':
@@ -1688,7 +1751,8 @@
                         if (pending === 0) { clearTimeout(timeout); done = true; finish(); return; }
                         ids.forEach(function (id) {
                             try {
-                                loader.load(MODEL_DIR + manifest[id], function (gltf) {
+                                const relPath = String(manifest[id] || '').replace(/^models\/utilities\//, '');
+                                loader.load(MODEL_DIR + relPath, function (gltf) {
                                     if (gltf && gltf.scene) {
                                         modelCache.set(id, gltf.scene);
                                         loaded.push(id);
@@ -1734,7 +1798,7 @@
         if (!scene || !pos || typeof THREE === 'undefined') return dummyVolume(kind, pos, opts);
         try { pos = pos.clone(); } catch (e) { return dummyVolume(kind, pos, opts); }
         opts = opts || {};
-        const radius = Math.max(0.8, Number(opts.radius) || (kind === 'smoke' ? 6 : 5));
+        const radius = Math.max(0.8, Number(opts.radius) || (kind === 'smoke' ? 13 : 5));
         const duration = Math.max(0.5, Number(opts.duration) || (kind === 'smoke' ? 16 : 9));
         const isSmoke = kind === 'smoke';
         capKind(kind, isSmoke ? prof.smoke : prof.fire);
@@ -1757,31 +1821,31 @@
         if (isSmoke) {
             smokeCount++;
             const radScale = Math.max(0.78, radius / 6.5);
-            // Dense ground-hugging dome: large overlapping billboards fill the whole
-            // 6.5 m volume immediately so it reads as an opaque screen, not haze.
+            // Ultra-dense volumetric smoke dome: large overlapping billboards fill
+            // from center outwards immediately so it acts as a solid, opaque screen.
             const init = prof.smokeInitial;
             for (let i = 0; i < init; i++) {
                 const a = Math.random() * Math.PI * 2;
                 const rn = Math.sqrt(Math.random());
-                const rr = rn * radius * randR(0.45, 0.92);
-                const h = 0.45 + (1 - rn * 0.45) * randR(1.0, 3.3) * radScale;
-                const size = randR(2.3, 4.0) * radScale * prof.smokePuffSize;
+                const rr = rn * radius * randR(0.05, 0.92);
+                const h = 0.35 + (1 - rn * 0.35) * randR(0.8, 3.8) * radScale;
+                const size = randR(3.2, 5.5) * radScale * prof.smokePuffSize;
                 emitSmokePuff(pos.x + Math.cos(a) * rr, pos.y + h, pos.z + Math.sin(a) * rr,
-                    Math.cos(a) * randR(0.1, 0.5), randR(0.05, 0.3), Math.sin(a) * randR(0.1, 0.5),
-                    randR(3.0, 5.2), size * randR(0.85, 1.05), size * randR(1.3, 1.75),
-                    randR(0.74, 0.86), randR(0.55, 0.78), rec, 0.25,
+                    Math.cos(a) * randR(0.06, 0.32), randR(0.03, 0.18), Math.sin(a) * randR(0.06, 0.32),
+                    randR(4.5, 7.5), size * randR(0.9, 1.1), size * randR(1.3, 1.8),
+                    randR(0.72, 0.86), randR(0.92, 1.0), rec, 0.18,
                     i % 3 === 0 ? NCELL.billow : NCELL.puff);
             }
-            // Extra low skirt that hides the road surface at the base.
-            const skirt = Math.max(4, Math.round(init * 0.3));
+            // Dense low skirt and core base that completely hides ground and obstacles
+            const skirt = Math.max(16, Math.round(init * 0.45));
             for (let i = 0; i < skirt; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const rr = radius * randR(0.3, 0.75);
-                const size = randR(3.0, 4.8) * radScale;
-                emitSmokePuff(pos.x + Math.cos(a) * rr, pos.y + randR(0.25, 0.85), pos.z + Math.sin(a) * rr,
-                    Math.cos(a) * randR(0.2, 0.7), randR(0.04, 0.22), Math.sin(a) * randR(0.2, 0.7),
-                    randR(2.6, 4.2), size, size * randR(1.15, 1.5),
-                    randR(0.76, 0.88), randR(0.5, 0.72), rec, 0.2,
+                const rr = radius * randR(0.05, 0.85);
+                const size = randR(4.0, 6.5) * radScale * prof.smokePuffSize;
+                emitSmokePuff(pos.x + Math.cos(a) * rr, pos.y + randR(0.12, 0.8), pos.z + Math.sin(a) * rr,
+                    Math.cos(a) * randR(0.1, 0.4), randR(0.02, 0.15), Math.sin(a) * randR(0.1, 0.4),
+                    randR(3.8, 6.5), size, size * randR(1.2, 1.6),
+                    randR(0.74, 0.88), randR(0.94, 1.0), rec, 0.15,
                     i % 2 ? NCELL.billow : NCELL.puff);
             }
             rec.tick = function (dt) {
@@ -1799,17 +1863,17 @@
                 rec._acc = (rec._acc || 0) + dt;
                 const interval = prof.smokeRate;
                 let emitN = 0;
-                while (rec._acc >= interval && emitN < 3) {
+                while (rec._acc >= interval && emitN < 6) {
                     rec._acc -= interval;
                     emitN++;
                     const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * (0.3 + 0.62 * grow);
-                    const size = randR(2.0, 3.6) * radScale * prof.smokePuffSize;
-                    emitSmokePuff(pos.x + Math.cos(ang) * rr, pos.y + randR(0.35, 1.0 + 2.5 * grow), pos.z + Math.sin(ang) * rr,
-                        Math.cos(ang) * randR(0.12, 0.6), randR(0.05, 0.35), Math.sin(ang) * randR(0.12, 0.6),
-                        randR(2.4, 4.2), size * 0.72, size * randR(1.25, 1.7),
-                        randR(0.74, 0.87), randR(0.5, 0.74), rec, 0.28,
-                        Math.random() < 0.35 ? NCELL.billow : NCELL.puff);
+                    const rr = Math.sqrt(Math.random()) * radius * (0.10 + 0.78 * grow);
+                    const size = randR(3.0, 5.0) * radScale * prof.smokePuffSize;
+                    emitSmokePuff(pos.x + Math.cos(ang) * rr, pos.y + randR(0.25, 0.8 + 3.0 * grow), pos.z + Math.sin(ang) * rr,
+                        Math.cos(ang) * randR(0.08, 0.4), randR(0.04, 0.25), Math.sin(ang) * randR(0.08, 0.4),
+                        randR(3.5, 6.0), size * 0.85, size * randR(1.3, 1.8),
+                        randR(0.72, 0.88), randR(0.92, 1.0), rec, 0.22,
+                        Math.random() < 0.4 ? NCELL.billow : NCELL.puff);
                 }
             };
             rec.dispose = function () {
@@ -1830,10 +1894,23 @@
             // Soft translucent scorch decal (never a hard black disc).
             spawnScorchDecal(
                 hasGround ? ground : pos, _up,
-                Math.max(2.2, radius * 1.1), Math.max(20, duration + 11), 0.45
+                Math.max(2.8, radius * 1.12), Math.max(20, duration + 11), 0.45
             );
 
-            const slot = acquireLight(0xff8a2a, 9);
+            // Initial shatter burst: flash, liquid splash, and flying burning sparks
+            emitGlow(rec.fx, gy + 0.3, rec.fz, 0.22, 1.4 * radScale, 5.0 * radScale, 1, 0.92, 0.58, 0.85, CELL.flash);
+            for (let i = 0; i < 28; i++) {
+                const sa = Math.random() * Math.PI * 2;
+                const spd = randR(2.5, 9.5) * radScale;
+                emitSpark(rec.fx, gy + 0.08, rec.fz, Math.cos(sa) * spd, randR(1.2, 5.2), Math.sin(sa) * spd, randR(0.35, 0.85), randR(0.12, 0.24), 0.96);
+            }
+            for (let i = 0; i < 14; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const r = Math.sqrt(Math.random()) * radius * 0.75;
+                emitGlow(rec.fx + Math.cos(a) * r, gy + 0.04, rec.fz + Math.sin(a) * r, randR(0.4, 0.7), randR(1.2, 2.5) * radScale, randR(2.0, 3.8) * radScale, 1, 0.65, 0.18, 0.6, CELL.fireball);
+            }
+
+            const slot = acquireLight(0xff7a18, Math.max(12, radius * 1.6));
             rec.light = slot;
             rec.emberAcc = 0; rec.smokeAcc = 0; rec.flameAcc = 0; rec.glowAcc = 0;
 
@@ -1850,78 +1927,89 @@
                 handle.currentRadius = radius * (0.55 + 0.45 * grow);
                 if (a >= rec.duration) { killEffect(rec); return; }
 
-                // Dense fire bed: short/low flames + taller tongues + warm core glow.
+                // Dense multi-tier fire bed across the enlarged AOE
                 rec.flameAcc += dt;
                 let flameN = 0;
-                while (rec.flameAcc >= 0.006 && flameN < 44) {
-                    rec.flameAcc -= 0.006; flameN++;
+                while (rec.flameAcc >= 0.005 && flameN < 60) {
+                    rec.flameAcc -= 0.005; flameN++;
                     const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * 0.92;
+                    const rr = Math.sqrt(Math.random()) * radius * 0.94;
                     const px = rec.fx + Math.cos(ang) * rr;
                     const pz = rec.fz + Math.sin(ang) * rr;
-                    const hScale = randR(0.75, 1.3) * radScale;
-                    if (Math.random() < 0.5) {
-                        // low, hot bed flame that fills the gaps between tongues
-                        emitFlame(px, gy + 0.02, pz, randR(-0.3, 0.3), randR(0.3, 1.2), randR(-0.3, 0.3),
-                            randR(0.28, 0.5), randR(0.6, 1.1) * hScale * grow, randR(0.55, 1.0) * hScale,
-                            0.98 * rec.opacity, Math.random() < 0.75);
+                    const hScale = randR(0.85, 1.45) * radScale;
+                    const isCore = rr < radius * 0.45;
+                    const rnd = Math.random();
+                    if (rnd < 0.40) {
+                        // Low, hot carpet flame creeping across liquid fuel bed
+                        emitFlame(px, gy + 0.02, pz, randR(-0.25, 0.25), randR(0.35, 1.1), randR(-0.25, 0.25),
+                            randR(0.28, 0.52), randR(0.7, 1.3) * hScale * grow, randR(0.65, 1.2) * hScale,
+                            0.98 * rec.opacity, true);
+                    } else if (rnd < 0.85) {
+                        // Upward-licking turbulent flame tongues
+                        emitFlame(px, gy + 0.05, pz, randR(-0.4, 0.4), randR(1.6, 3.8), randR(-0.4, 0.4),
+                            randR(0.38, 0.80), randR(0.6, 1.1) * hScale * grow, randR(1.2, 2.2) * hScale,
+                            0.90 * rec.opacity, isCore || Math.random() < 0.55);
                     } else {
-                        emitFlame(px, gy + 0.05, pz, randR(-0.45, 0.45), randR(1.4, 3.4), randR(-0.45, 0.45),
-                            randR(0.42, 0.85), randR(0.5, 0.9) * hScale * grow, randR(1.0, 1.9) * hScale,
-                            0.85 * rec.opacity, Math.random() < 0.5);
+                        // Tall soaring licks that swirl upwards
+                        emitFlame(px, gy + 0.08, pz, randR(-0.5, 0.5), randR(2.4, 4.6), randR(-0.5, 0.5),
+                            randR(0.45, 0.90), randR(0.8, 1.3) * hScale * grow, randR(1.8, 2.9) * hScale,
+                            0.82 * rec.opacity, false);
                     }
                 }
-                // Occasional big hot core tongue at the centre of the pool.
-                if (Math.random() < 0.28) {
-                    emitFlame(rec.fx + randS() * 0.5, gy + 0.04, rec.fz + randS() * 0.5,
-                        randR(-0.2, 0.2), randR(1.8, 3.2), randR(-0.2, 0.2),
-                        randR(0.4, 0.7), randR(0.8, 1.4) * radScale * grow, randR(1.8, 3.0) * radScale,
-                        0.95 * rec.opacity, true);
+                // Towering incandescent central fire vortex
+                if (Math.random() < 0.38) {
+                    emitFlame(rec.fx + randS() * (radius * 0.25), gy + 0.04, rec.fz + randS() * (radius * 0.25),
+                        randR(-0.2, 0.2), randR(2.2, 4.2), randR(-0.2, 0.2),
+                        randR(0.45, 0.85), randR(1.0, 1.7) * radScale * grow, randR(2.4, 4.2) * radScale,
+                        0.98 * rec.opacity, true);
                 }
-                // Warm haze + glowing ember bed over the whole pool.
+                // Liquid pool boiling glow bed
+                rec.bedAcc = (rec.bedAcc || 0) + dt;
+                while (rec.bedAcc >= 0.04) {
+                    rec.bedAcc -= 0.04;
+                    const ang = Math.random() * Math.PI * 2;
+                    const rr = Math.sqrt(Math.random()) * radius * 0.88;
+                    emitGlow(rec.fx + Math.cos(ang) * rr, gy + randR(0.08, 0.4), rec.fz + Math.sin(ang) * rr,
+                        randR(0.28, 0.55), randR(1.2, 2.4) * radScale, randR(1.8, 3.2) * radScale,
+                        1, 0.55, 0.14, randR(0.32, 0.55) * rec.opacity, CELL.fireball);
+                }
+                // Warm radiant ambient glow
                 rec.glowAcc += dt;
                 while (rec.glowAcc >= 0.035) {
                     rec.glowAcc -= 0.035;
                     const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * 0.7;
-                    emitGlow(rec.fx + Math.cos(ang) * rr, gy + randR(0.35, 0.95), rec.fz + Math.sin(ang) * rr,
-                        randR(0.3, 0.5), randR(3.2, 5.0) * radScale, randR(4.8, 6.8) * radScale,
-                        1, 0.44, 0.11, randR(0.14, 0.22) * rec.opacity, CELL.softGlow);
+                    const rr = Math.sqrt(Math.random()) * radius * 0.75;
+                    emitGlow(rec.fx + Math.cos(ang) * rr, gy + randR(0.4, 1.2), rec.fz + Math.sin(ang) * rr,
+                        randR(0.32, 0.56), randR(3.8, 6.2) * radScale, randR(5.5, 8.5) * radScale,
+                        1, 0.46, 0.12, randR(0.16, 0.26) * rec.opacity, CELL.softGlow);
                 }
-                rec.bedAcc = (rec.bedAcc || 0) + dt;
-                while (rec.bedAcc >= 0.05) {
-                    rec.bedAcc -= 0.05;
-                    const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * 0.85;
-                    emitGlow(rec.fx + Math.cos(ang) * rr, gy + randR(0.1, 0.5), rec.fz + Math.sin(ang) * rr,
-                        randR(0.25, 0.45), randR(0.8, 1.6) * radScale, randR(1.4, 2.4) * radScale,
-                        1, 0.5, 0.12, randR(0.28, 0.45) * rec.opacity, CELL.fireball);
-                }
-                // Embers.
+                // Floating fiery embers and sparks rising in thermal updrafts
                 rec.emberAcc += dt;
-                while (rec.emberAcc >= 0.03) {
-                    rec.emberAcc -= 0.03;
+                while (rec.emberAcc >= 0.025) {
+                    rec.emberAcc -= 0.025;
                     const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * 0.9;
-                    emitEmber(rec.fx + Math.cos(ang) * rr, gy + randR(0.15, 0.7), rec.fz + Math.sin(ang) * rr,
-                        randR(-1.0, 1.0), randR(2.0, 4.8), randR(-1.0, 1.0),
-                        randR(1.2, 2.4), randR(0.08, 0.16), 0.95);
+                    const rr = Math.sqrt(Math.random()) * radius * 0.92;
+                    emitEmber(rec.fx + Math.cos(ang) * rr, gy + randR(0.15, 0.8), rec.fz + Math.sin(ang) * rr,
+                        randR(-1.2, 1.2), randR(2.4, 5.6), randR(-1.2, 1.2),
+                        randR(1.2, 2.6), randR(0.09, 0.19), 0.98);
                 }
-                // Dark smoke column.
+                // Heavy black/dark soot billow column rising above flames
                 rec.smokeAcc += dt;
-                while (rec.smokeAcc >= 0.06) {
-                    rec.smokeAcc -= 0.06;
+                while (rec.smokeAcc >= 0.045) {
+                    rec.smokeAcc -= 0.045;
                     const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.sqrt(Math.random()) * radius * 0.7;
-                    emitSmokePuff(rec.fx + Math.cos(ang) * rr, gy + randR(0.6, 1.8), rec.fz + Math.sin(ang) * rr,
-                        randR(-0.2, 0.2), randR(0.5, 1.5), randR(-0.2, 0.2),
-                        randR(1.6, 2.8), randR(0.9, 1.6) * radScale, randR(2.4, 3.8) * radScale,
-                        randR(0.3, 0.42), 0.32, rec, 0.3, NCELL.billow);
+                    const rr = Math.sqrt(Math.random()) * radius * 0.78;
+                    const smokeKind = Math.random() < 0.65 ? NCELL.billow : NCELL.puffDark;
+                    emitSmokePuff(rec.fx + Math.cos(ang) * rr, gy + randR(1.1, 2.4), rec.fz + Math.sin(ang) * rr,
+                        randR(-0.35, 0.35), randR(0.9, 2.4), randR(-0.35, 0.35),
+                        randR(1.8, 3.2), randR(1.2, 2.2) * radScale, randR(3.2, 5.2) * radScale,
+                        randR(0.38, 0.54), 0.28, rec, 0.35, smokeKind);
                 }
+                // Photorealistic organic light flicker
                 if (rec.light) {
                     const l = rec.light.light;
-                    l.position.set(rec.fx, gy + 0.9, rec.fz);
-                    l.intensity = rec.opacity * (2.0 + Math.sin(a * 19.3) * 0.35 + Math.sin(a * 7.7) * 0.28 + Math.random() * 0.22);
+                    l.position.set(rec.fx, gy + 1.2, rec.fz);
+                    l.intensity = rec.opacity * (3.0 + Math.sin(a * 21.3) * 0.55 + Math.sin(a * 9.1) * 0.38 + Math.random() * 0.3);
                 }
             };
             rec.dispose = function () {
@@ -1951,50 +2039,55 @@
             const kind = opts.kind === 'rpg' ? 'rpg' : 'frag';
             const rpg = kind === 'rpg';
             const q = prof.explosionScale;
+            // Frag grenades get twice the VISUAL footprint of the RPG blast; the RPG path
+            // keeps its old numbers (all three multipliers are 1 when kind === 'rpg').
+            const fragScale = rpg ? 1 : 2;     // fireball/flame/smoke sizes & spreads, ring radii, scorch, light reach
+            const fragSpeed = rpg ? 1 : 1.28;  // sparks/debris travel further to fill the bigger blast (not 2x)
+            const fragCount = rpg ? 1 : 1.35;  // modest density bump only; particle pool caps still hold
             capKind('explosion', prof.explosions);
 
             const ground = _v3;
             const hasGround = groundPointAt(pos, ground, 10);
             const gy = hasGround ? ground.y : Math.max(0, pos.y - 0.1);
 
-            const slot = acquireLight(rpg ? 0xffb066 : 0xffc880, rpg ? 15 : 10);
+            const slot = acquireLight(rpg ? 0xffb066 : 0xffc880, (rpg ? 15 : 10) * fragScale);
             shakeAccum = Math.min(3, shakeAccum + (rpg ? 1.75 : 1.0));
 
             // Flash core.
-            emitGlow(pos.x, pos.y, pos.z, 0.16, 1.4 * q, 6.5 * q, 1, 0.98, 0.9, 1, CELL.hot);
-            emitGlow(pos.x, pos.y, pos.z, 0.24, 2.2 * q, 9.5 * q, 1, 0.75, 0.35, 0.8, CELL.glow);
-            emitGlow(pos.x, pos.y, pos.z, 0.3, 0.8 * q, 5.0 * q, 1, 0.95, 0.78, 0.95, CELL.star);
-            emitGlow(pos.x, pos.y, pos.z, 0.5, 0.5 * q, 14 * q, 1, 0.55, 0.18, 0.5, CELL.ring);
+            emitGlow(pos.x, pos.y, pos.z, 0.16, 1.4 * q * fragScale, 6.5 * q * fragScale, 1, 0.98, 0.9, 1, CELL.hot);
+            emitGlow(pos.x, pos.y, pos.z, 0.24, 2.2 * q * fragScale, 9.5 * q * fragScale, 1, 0.75, 0.35, 0.8, CELL.glow);
+            emitGlow(pos.x, pos.y, pos.z, 0.3, 0.8 * q * fragScale, 5.0 * q * fragScale, 1, 0.95, 0.78, 0.95, CELL.star);
+            emitGlow(pos.x, pos.y, pos.z, 0.5, 0.5 * q * fragScale, 14 * q * fragScale, 1, 0.55, 0.18, 0.5, CELL.ring);
 
             // Fireball mass: round additive blobs (no petal-like rotation) + upright flames.
-            const fireN = Math.round((rpg ? 13 : 9) * q);
+            const fireN = Math.round((rpg ? 13 : 9) * q * fragCount);
             for (let i = 0; i < fireN; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const rr = Math.sqrt(Math.random()) * (rpg ? 1.4 : 0.9);
+                const rr = Math.sqrt(Math.random()) * (rpg ? 1.4 : 0.9) * fragScale;
                 const hotCore = i % 4 === 0;
-                emitGlow(pos.x + Math.cos(a) * rr, pos.y + randR(-0.25, 1.1), pos.z + Math.sin(a) * rr,
-                    randR(0.7, 1.25), randR(1.2, 2.4) * (rpg ? 1.4 : 1), randR(4.0, 7.0) * (rpg ? 1.5 : 1),
+                emitGlow(pos.x + Math.cos(a) * rr, pos.y + randR(-0.25, 1.1) * fragScale, pos.z + Math.sin(a) * rr,
+                    randR(0.7, 1.25), randR(1.2, 2.4) * (rpg ? 1.4 : 1) * fragScale, randR(4.0, 7.0) * (rpg ? 1.5 : 1) * fragScale,
                     1, hotCore ? 0.85 : 0.68, hotCore ? 0.55 : 0.32, hotCore ? randR(0.75, 0.9) : randR(0.5, 0.72),
                     hotCore ? CELL.hot : CELL.fireball);
             }
-            emitGlow(pos.x, pos.y + 0.4, pos.z, 0.5, 1.6 * (rpg ? 1.3 : 1), 9.0 * (rpg ? 1.4 : 1),
+            emitGlow(pos.x, pos.y + 0.4 * fragScale, pos.z, 0.5, 1.6 * (rpg ? 1.3 : 1) * fragScale, 9.0 * (rpg ? 1.4 : 1) * fragScale,
                 1, 0.88, 0.62, 0.7, CELL.hot);
-            const flameN = Math.round((rpg ? 12 : 8) * q);
+            const flameN = Math.round((rpg ? 12 : 8) * q * fragCount);
             for (let i = 0; i < flameN; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const rr = Math.sqrt(Math.random()) * (rpg ? 1.4 : 0.9);
-                emitFlame(pos.x + Math.cos(a) * rr, pos.y + randR(-0.1, 0.8), pos.z + Math.sin(a) * rr,
-                    Math.cos(a) * randR(0.3, 1.6), randR(2.2, 4.5), Math.sin(a) * randR(0.3, 1.6),
-                    randR(0.45, 0.8), randR(0.7, 1.4) * (rpg ? 1.3 : 1), randR(1.3, 2.3) * (rpg ? 1.4 : 1),
+                const rr = Math.sqrt(Math.random()) * (rpg ? 1.4 : 0.9) * fragScale;
+                emitFlame(pos.x + Math.cos(a) * rr, pos.y + randR(-0.1, 0.8) * fragScale, pos.z + Math.sin(a) * rr,
+                    Math.cos(a) * randR(0.3, 1.6) * fragScale, randR(2.2, 4.5), Math.sin(a) * randR(0.3, 1.6) * fragScale,
+                    randR(0.45, 0.8), randR(0.7, 1.4) * (rpg ? 1.3 : 1) * fragScale, randR(1.3, 2.3) * (rpg ? 1.4 : 1) * fragScale,
                     0.88, Math.random() < 0.5);
             }
 
             // Spark streaks.
-            const sparkN = Math.round((rpg ? 52 : 36) * q);
+            const sparkN = Math.round((rpg ? 52 : 36) * q * fragCount);
             for (let i = 0; i < sparkN; i++) {
                 const a = Math.random() * Math.PI * 2;
                 const el = randR(0.05, 1.0);
-                const sp = randR(6, 22) * (rpg ? 1.35 : 1);
+                const sp = randR(6, 22) * (rpg ? 1.35 : 1) * fragSpeed;
                 const hor = Math.sqrt(Math.max(0, 1 - el * el));
                 emitSpark(pos.x, pos.y + 0.15, pos.z,
                     Math.cos(a) * hor * sp, el * sp, Math.sin(a) * hor * sp,
@@ -2003,11 +2096,11 @@
             }
 
             // Chunks of debris.
-            const debrisN = Math.round((rpg ? 24 : 15) * q);
+            const debrisN = Math.round((rpg ? 24 : 15) * q * fragCount);
             for (let i = 0; i < debrisN; i++) {
                 const a = Math.random() * Math.PI * 2;
                 const el = randR(0.15, 1.0);
-                const sp = randR(5, 17) * (rpg ? 1.4 : 1);
+                const sp = randR(5, 17) * (rpg ? 1.4 : 1) * fragSpeed;
                 const hor = Math.sqrt(Math.max(0, 1 - el * el));
                 const shade = randR(0.22, 0.55);
                 emitDebris(pos.x, pos.y + 0.1, pos.z,
@@ -2017,16 +2110,16 @@
             }
 
             // Lingering smoke plume.
-            const smokeN = Math.round((rpg ? 18 : 14) * q);
+            const smokeN = Math.round((rpg ? 18 : 14) * q * fragCount);
             for (let i = 0; i < smokeN; i++) {
                 const a = Math.random() * Math.PI * 2;
-                const rr = Math.sqrt(Math.random()) * (rpg ? 2.8 : 2.0);
+                const rr = Math.sqrt(Math.random()) * (rpg ? 2.8 : 2.0) * fragScale;
                 const px = pos.x + Math.cos(a) * rr;
                 const pz = pos.z + Math.sin(a) * rr;
-                const py = Math.max(gy + 0.3, pos.y) + randR(0.3, 2.4);
+                const py = Math.max(gy + 0.3, pos.y) + randR(0.3, 2.4) * fragScale;
                 emitSmokePuff(px, py, pz,
-                    Math.cos(a) * randR(0.2, 1.0), randR(0.5, 1.8), Math.sin(a) * randR(0.2, 1.0),
-                    randR(1.2, 2.0), randR(1.8, 3.0) * (rpg ? 1.25 : 1), randR(4.0, 6.0) * (rpg ? 1.3 : 1),
+                    Math.cos(a) * randR(0.2, 1.0) * fragScale, randR(0.5, 1.8), Math.sin(a) * randR(0.2, 1.0) * fragScale,
+                    randR(1.2, 2.0), randR(1.8, 3.0) * (rpg ? 1.25 : 1) * fragScale, randR(4.0, 6.0) * (rpg ? 1.3 : 1) * fragScale,
                     randR(0.30, 0.42), 0.5, null, 0.08,
                     Math.random() < 0.4 ? NCELL.billow : NCELL.puff);
             }
@@ -2035,12 +2128,12 @@
             // they read as a blast wave, never a hard gold line at the horizon.
             if (hasGround) {
                 _v1.copy(ground); _v1.y += 0.03;
-                spawnShockRing(_v1, _up, (rpg ? 13 : 8) * q, 0xffb060, 0.34, 0.12);
-                spawnShockRing(_v1, _up, (rpg ? 17 : 11) * q, 0xffe2b8, 0.48, 0.08);
-                spawnScorchDecal(ground, _up, (rpg ? 6.5 : 4.2) * q, 16, 0.45);
+                spawnShockRing(_v1, _up, (rpg ? 13 : 8) * q * fragScale, 0xffb060, 0.34, 0.12);
+                spawnShockRing(_v1, _up, (rpg ? 17 : 11) * q * fragScale, 0xffe2b8, 0.48, 0.08);
+                spawnScorchDecal(ground, _up, (rpg ? 6.5 : 4.2) * q * fragScale, 16, 0.45);
             } else {
                 _v1.copy(pos);
-                spawnShockRing(_v1, _up, (rpg ? 13 : 8) * q, 0xffb060, 0.34, 0.1);
+                spawnShockRing(_v1, _up, (rpg ? 13 : 8) * q * fragScale, 0xffb060, 0.34, 0.1);
             }
 
             const duration = rpg ? 2.5 : 2.2;

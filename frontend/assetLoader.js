@@ -95,7 +95,7 @@
         if (els.state) els.state.innerText = 'SYSTEM READY';
 
         if (els.btnPlay) {
-            els.btnPlay.innerText = 'DEPLOY';
+            els.btnPlay.innerText = (window.MP && window.MP.isMultiplayerSelected) ? 'FIND MATCH' : 'DEPLOY';
             els.btnPlay.disabled = false;
         }
 

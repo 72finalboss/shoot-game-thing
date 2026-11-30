@@ -1,12 +1,20 @@
 ﻿# Heavy binary assets are referenced by the game but not tracked for review diffs
 node_modules/
+backend/node_modules/
+frontend/node_modules/
 models/*
 !models/utilities/
 models/utilities/*
 !models/utilities/manifest.json
+frontend/models/*
+!frontend/models/utilities/
+frontend/models/utilities/*
+!frontend/models/utilities/manifest.json
 sounds/
+frontend/sounds/
 original_maps_backup/
 draco/
+frontend/draco/
 Fix ADS Tuning Controls_files/
 *.glb
 *.gltf

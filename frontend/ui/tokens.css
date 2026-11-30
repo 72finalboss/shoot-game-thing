@@ -1,0 +1,90 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+
+:root {
+    /* Accent — interaction only (hover, focus, active, selected) */
+    --accent: #00FFC8;
+    --accent-dim: rgba(0, 255, 200, 0.14);
+    --accent-glow: 0 0 12px rgba(0, 255, 200, 0.40);
+
+    /* Surfaces — grayscale translucent glass */
+    --surface-glass: rgba(0, 0, 0, 0.64);
+    --surface-dense: rgba(0, 0, 0, 0.74);
+    --surface-elevated: rgba(8, 10, 12, 0.86);
+    --surface-blur: blur(16px);
+    --surface-blur-hud: blur(12px);
+    --surface-blur-modal: blur(20px);
+
+    /* Strokes — hairline 1px grayscale */
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-rest: rgba(255, 255, 255, 0.24);
+    --border-strong: rgba(255, 255, 255, 0.42);
+
+    /* Ink — grayscale hierarchy only at rest (WCAG AA across bright/dark low-poly backdrops) */
+    --ink-primary: #FFFFFF;
+    --ink-secondary: rgba(255, 255, 255, 0.76);
+    --ink-muted: rgba(255, 255, 255, 0.58);
+    --ink-disabled: rgba(255, 255, 255, 0.38);
+
+    /* Typography — 1 sans + 1 mono (tabular-nums), 3 core sizes */
+    --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --text-display: 40px;
+    --text-body: 14px;
+    --text-label: 11px;
+    --track-label: 0.16em;
+    --track-wordmark: 0.30em;
+
+    /* Strict 8px Grid & Viewport Safe Margins (3.5%–4%) */
+    --space-1: 8px;
+    --space-2: 16px;
+    --space-3: 24px;
+    --space-4: 32px;
+    --space-5: 40px;
+    --space-6: 48px;
+    --space-8: 64px;
+    --safe-x: clamp(24px, 3.5vw, 64px);
+    --safe-y: clamp(24px, 4vh, 56px);
+
+    /* Subtle 45-deg Chamfer Cuts */
+    --chamfer-sm: 4px;
+    --chamfer-md: 6px;
+    --clip-chamfer-sm: polygon(
+        var(--chamfer-sm) 0, calc(100% - var(--chamfer-sm)) 0,
+        100% var(--chamfer-sm), 100% calc(100% - var(--chamfer-sm)),
+        calc(100% - var(--chamfer-sm)) 100%, var(--chamfer-sm) 100%,
+        0 calc(100% - var(--chamfer-sm)), 0 var(--chamfer-sm)
+    );
+    --clip-chamfer-md: polygon(
+        var(--chamfer-md) 0, calc(100% - var(--chamfer-md)) 0,
+        100% var(--chamfer-md), 100% calc(100% - var(--chamfer-md)),
+        calc(100% - var(--chamfer-md)) 100%, var(--chamfer-md) 100%,
+        0 calc(100% - var(--chamfer-md)), 0 var(--chamfer-md)
+    );
+
+    /* Motion — snappy, never > 250ms */
+    --dur-fast: 140ms;
+    --dur-mid: 180ms;
+    --dur-panel: 220ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+    /* Semantic combat & status colors */
+    --danger: #FF3B4E;
+    --warn: #FFC933;
+    --ok: #34D399;
+    --armor: #38BDF8;
+
+    /* Z-Index Layers (unified across V2 HUD, legacy combat FX, BR, Heroic, and modals) */
+    --z-canvas: 0;
+    --z-scrim: 1995;
+    --z-hud: 2000;
+    --z-hud-br: 2002;
+    --z-fx-world: 2012;
+    --z-scope: 2025;
+    --z-fx-screen: 2030;
+    --z-flashbang: 2035;
+    --z-heroic: 2040;
+    --z-menu: 2065;
+    --z-modal: 2075;
+    --z-tooltip: 2085;
+    --z-dev: 20000;
+}
